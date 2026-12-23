@@ -65,11 +65,7 @@ duckRaf=requestAnimationFrame(step)}
 function triggerDuck(hold=2200){if(!window.FlowMedia.isAnyPlaying())return;
 clearTimeout(duckTimer);animDuck(.15,220);
 duckTimer=setTimeout(()=>animDuck(1,500),hold)}
-try{const AC=window.AudioContext||window.webkitAudioContext;
-if(AC?.prototype.createOscillator){const o=AC.prototype.createOscillator;
-AC.prototype.createOscillator=function(){triggerDuck(2200);
-return o.apply(this,arguments)}}
-const op=HTMLAudioElement.prototype.play;
+try{const op=HTMLAudioElement.prototype.play;
 HTMLAudioElement.prototype.play=function(){
 if(this!==rAudio&&!this.dataset?.flowMusic)triggerDuck(2200);
 return op.apply(this,arguments)}}catch(e){}
@@ -81,6 +77,7 @@ if(e?.name!=='NotAllowedError')wantAutoResume=false})}
 document.addEventListener('click',tryResumeRadio,{passive:true});
 document.addEventListener('keydown',tryResumeRadio,{passive:true});
 window.FlowMedia={activeSource:'radio',musicCtrl:null,
+duck:triggerDuck,
 getVol:()=>prefs.vol*duckMult,setVol:v=>{
 prefs.vol=Math.max(0,Math.min(1,v));applyEffVol();save();syncVolUI()},
 isAnyPlaying:()=>rPlaying||(window.FlowMedia.musicCtrl?.isPlaying()||false),
