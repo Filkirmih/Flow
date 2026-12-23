@@ -1,286 +1,3 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<link id="initFav" rel="icon" type="image/svg+xml">
-<script>
-document.getElementById('initFav').href='data:image/svg+xml,'+
-encodeURIComponent('<svg xmlns="http://w3.org" viewBox="0 0 64 64">'+
-'<defs><linearGradient id="g" x1="0%" y1="100%" x2="100%" y2="0%">'+
-'<stop offset="0%" stop-color="#6d5dfc"/>'+
-'<stop offset="55%" stop-color="#a29bfe"/>'+
-'<stop offset="100%" stop-color="#ffffff"/></linearGradient></defs>'+
-'<rect width="64" height="64" rx="16" fill="#181a1f"/>'+
-'<g fill="none" stroke="url(#g)">'+
-'<circle cx="32" cy="32" r="23" stroke-width="2.6" opacity=".85"/>'+
-'<circle cx="32" cy="32" r="17" stroke-width="3"/>'+
-'<circle cx="32" cy="32" r="11.5" stroke-width="2.4" opacity=".8"/>'+
-'</g></svg>');
-</script>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0,
-maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#0d1015">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Flow — Таймер плавного потока</title>
-<style>
-:root{--bg:#0d1015;--card:rgba(25,29,38,.58);--text:#e6e8ec;--muted:#9aa1b0;
---work:#5b9bd5;--rest:#68b88e;--w1:#e5c05b;--w2:#e09f5a;--w3:#e05a5a;
---brd:rgba(255,255,255,.1)}
-*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,
-BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;
--webkit-tap-highlight-color:transparent;user-select:none;touch-action:none}
-html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;
-overscroll-behavior:none;background:var(--bg);color:var(--text)}
-body{display:flex;justify-content:center;align-items:center;
-padding:calc(12px + env(safe-area-inset-top))
-calc(18px + env(safe-area-inset-right))
-calc(12px + env(safe-area-inset-bottom))
-calc(18px + env(safe-area-inset-left))}
-#ambient-bg{position:fixed;inset:0;z-index:0;overflow:hidden;contain:strict;
-pointer-events:none;background:linear-gradient(135deg,#090d16 0%,
-#111d2e 50%,#0a192f 100%)}
-.bg-glow{position:absolute;top:20%;left:50%;width:280px;height:280px;
-margin-left:-140px;border-radius:50%;animation:bgBreathe 6s infinite
-ease-in-out;background:radial-gradient(circle,rgba(91,155,213,.24) 0%,
-rgba(91,155,213,0) 70%)}
-.flow-waves{position:absolute;bottom:0;left:0;width:200%;height:62%;
-will-change:transform;animation:waveMove 12s infinite linear}
-.flow-waves.wave-back{height:70%;opacity:.65;
-animation:waveMove 18s infinite linear reverse}
-.flow-waves svg{width:100%;height:100%;display:block}
-body.paused-anim .bg-glow,body.paused-anim .flow-waves{
-animation-play-state:paused}
-@keyframes bgBreathe{0%,100%{transform:scale3d(.85,.85,1);opacity:.55}
-50%{transform:scale3d(1.25,1.25,1);opacity:1}}
-@keyframes waveMove{0%{transform:translate3d(0,0,0)}
-100%{transform:translate3d(-50%,0,0)}}
-.app{position:relative;z-index:1;background:var(--card);border-radius:24px;
-backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-border:1px solid var(--brd);padding:15px 15px 13px;width:100%;
-max-width:390px;max-height:100%;display:flex;flex-direction:column;
-text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.45);
-transition:border-color .4s,box-shadow .4s;overflow-y:auto;
-overflow-x:hidden;touch-action:pan-y;contain:layout style}
-.app.overtime-1{border-color:var(--w1);
-box-shadow:0 16px 40px rgba(0,0,0,.45),0 0 18px rgba(229,192,91,.16)}
-.app.overtime-2{border-color:var(--w2);
-box-shadow:0 16px 40px rgba(0,0,0,.45),0 0 20px rgba(224,159,90,.22)}
-.app.overtime-3{border-color:var(--w3);
-box-shadow:0 16px 40px rgba(0,0,0,.45),0 0 24px rgba(224,90,90,.28)}
-.top-bar{display:flex;align-items:center;justify-content:center;
-position:relative;min-height:20px;margin-bottom:2px;flex-shrink:0}
-.mode{font-size:13px;letter-spacing:1px;text-transform:uppercase;
-color:var(--muted);font-weight:600;transition:color .4s;padding:0 12px}
-.mode.work{color:var(--work)}.mode.rest{color:var(--rest)}
-.mode.warn-1{color:var(--w1)}.mode.warn-2{color:var(--w2)}
-.mode.warn-3{color:var(--w3)}
-.stop-hint{font-size:12px;color:var(--w1);min-height:15px;margin-bottom:2px;
-opacity:0;transition:opacity .3s,color .4s;flex-shrink:0}
-.stop-hint.visible{opacity:1}.stop-hint.warn-1{color:var(--w1)}
-.stop-hint.warn-2{color:var(--w2)}.stop-hint.warn-3{color:var(--w3)}
-.timer-wrap{width:100%;margin:0 0 10px;flex-shrink:0;transition:filter .4s;
-filter:drop-shadow(0 4px 20px rgba(91,155,213,.28))}
-.timer-wrap.rest-glow{filter:drop-shadow(0 4px 20px rgba(104,184,142,.30))}
-.timer-svg{width:100%;height:auto;display:block;overflow:visible}
-.timer-svg text{fill:#f4f7fb;font-size:112px;font-weight:200;
-font-variant-numeric:tabular-nums;letter-spacing:-3px}
-.controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;
-margin-bottom:10px;flex-shrink:0}
-button{border:none;border-radius:16px;padding:12px 16px;font-size:15px;
-font-weight:500;letter-spacing:.3px;cursor:pointer;touch-action:manipulation;
-transition:transform .12s,background .25s,border-color .25s,box-shadow .25s}
-button:active{transform:scale(.97)}
-.btn-primary{background:linear-gradient(180deg,rgba(91,155,213,.30) 0%,
-rgba(91,155,213,.16) 100%);border:1px solid rgba(91,155,213,.58);
-color:#eef5fc;flex:1;min-width:120px;box-shadow:0 6px 20px
-rgba(91,155,213,.16),inset 0 1px 0 rgba(255,255,255,.14)}
-.btn-rest{background:linear-gradient(180deg,rgba(104,184,142,.30) 0%,
-rgba(104,184,142,.16) 100%);border:1px solid rgba(104,184,142,.58);
-color:#eaf8f0;flex:1;min-width:120px;box-shadow:0 6px 20px
-rgba(104,184,142,.15),inset 0 1px 0 rgba(255,255,255,.14)}
-.btn-warn{background:linear-gradient(180deg,rgba(224,159,90,.34) 0%,
-rgba(224,159,90,.18) 100%);border:1px solid rgba(224,159,90,.75);
-color:#fff4e8;flex:1;min-width:120px;box-shadow:0 6px 20px
-rgba(224,159,90,.20),inset 0 1px 0 rgba(255,255,255,.16)}
-.btn-secondary{background:rgba(255,255,255,.06);color:var(--text);
-border:1px solid rgba(255,255,255,.14)}
-.box{background:rgba(10,14,22,.42);border:1px solid var(--brd);
-border-radius:15px;padding:8px 10px;margin-bottom:8px;text-align:left;
-flex-shrink:0}
-.box-hdr{display:flex;justify-content:space-between;align-items:center;
-font-size:12px;color:var(--muted);margin-bottom:6px}
-.chips{display:flex;gap:5px}
-.chip{padding:6px;font-size:11.5px;border-radius:9px;color:var(--muted);
-background:rgba(255,255,255,.04);border:1px solid var(--brd);flex:1;
-min-width:0;text-align:center;white-space:nowrap}
-.chip.active{border-color:var(--work);color:var(--text);
-background:rgba(91,155,213,.24)}
-.chip.rest-active{border-color:var(--rest);color:var(--text);
-background:rgba(104,184,142,.24)}
-.mini-btn{padding:3px 9px;font-size:11px;border-radius:7px;flex-shrink:0;
-background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.12);
-color:var(--text)}
-.mini-btn.warn{background:rgba(224,159,90,.22);color:#fff4e8;
-border-color:rgba(224,159,90,.65)}
-.mini-btn.del{background:rgba(224,90,90,.28);color:#ffecec;
-border-color:rgba(224,90,90,.75);padding:2px 8px}
-.vol-box{background:rgba(10,14,22,.42);border:1px solid var(--brd);
-border-radius:14px;padding:7px 10px;margin-bottom:8px;display:flex;
-align-items:center;gap:9px;font-size:11.5px;color:var(--muted);flex-shrink:0}
-.vol-val{min-width:34px;text-align:right;font-variant-numeric:tabular-nums;
-color:var(--text)}
-input[type="range"]{-webkit-appearance:none;appearance:none;flex:1;
-height:18px;background:transparent;outline:none;cursor:pointer;
-touch-action:pan-x}
-input[type="range"]::-webkit-slider-runnable-track{width:100%;height:2px;
-border-radius:1px;background:var(--track-bg,rgba(255,255,255,.35))}
-input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;
-appearance:none;width:12px;height:12px;border-radius:50%;
-background:var(--work);margin-top:-5px}
-input[type="range"].rest-slider::-webkit-slider-thumb{background:var(--rest)}
-input[type="range"]::-moz-range-track{width:100%;height:2px;
-border-radius:1px;background:var(--track-bg,rgba(255,255,255,.35))}
-input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:none;
-border-radius:50%;background:var(--work)}
-input[type="range"].rest-slider::-moz-range-thumb{background:var(--rest)}
-.settings-wrap{display:flex;flex-direction:column;gap:10px;margin-bottom:8px;
-flex-shrink:0}
-.s-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
-font-size:12.5px;color:var(--muted);padding:0 2px}
-.s-row>span{white-space:nowrap;flex-shrink:0}
-.s-grp{display:flex;gap:4px;flex-wrap:nowrap;flex:1;min-width:0}
-.s-row button{padding:6px 5px;font-size:10.5px;border-radius:8px;
-background:rgba(255,255,255,.04);border:1px solid var(--brd);
-color:var(--muted);white-space:nowrap;flex:1;min-width:0;text-align:center}
-.s-row button.active{border-color:var(--work);color:var(--text);
-background:rgba(91,155,213,.22)}
-.s-row button.warn-active{border-color:var(--w2);color:var(--text);
-background:rgba(224,159,90,.22)}
-.log{border-top:1px solid var(--brd);padding-top:7px;text-align:left;
-font-size:12px;line-height:17px;color:var(--muted);flex:none;height:122px;
-min-height:122px;max-height:122px;display:flex;flex-direction:column;
-overflow:hidden}
-.log-hdr{display:flex;justify-content:space-between;align-items:center;
-gap:6px;margin-bottom:4px;padding-bottom:4px;font-size:11px;
-border-bottom:1px solid rgba(255,255,255,.06);color:var(--muted);
-flex-shrink:0}
-.log-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
-touch-action:pan-y;padding-bottom:8px;scroll-padding-bottom:8px}
-.log-stats{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.st-c{color:var(--text);font-weight:500}
-.st-w{color:var(--work);font-weight:500}
-.st-r{color:var(--rest);font-weight:500}
-.log-list,.log-item,.log-item span,.log-empty,.log-tip{touch-action:pan-y}
-.log-empty{text-align:center;padding:8px 4px}
-.log-tip{text-align:center;font-size:10.5px;opacity:.62;margin-top:4px}
-.log-item{display:flex;justify-content:space-between;align-items:center;
-gap:6px;padding:3px 4px;border-radius:7px;transition:background .15s}
-.log-item.armed{background:rgba(224,90,90,.16);color:var(--text)}
-body.is-landscape{padding:8px 14px}
-body.is-landscape .app{max-width:none;width:100%;height:100%;display:grid;
-grid-template-columns:1fr 1fr;grid-template-rows:1fr auto auto auto auto;
-grid-template-areas:"log hero" "noise nvol" "sig svol" "radio radio"
-"sets sets";column-gap:14px;row-gap:6px;padding:10px 14px;
-align-items:stretch}
-body.is-landscape .hero-area{grid-area:hero;display:flex;
-flex-direction:column;justify-content:flex-start;min-height:0}
-body.is-landscape .top-bar{margin-bottom:1px;min-height:18px}
-body.is-landscape .mode{font-size:12px}
-body.is-landscape .stop-hint{margin-bottom:2px;min-height:13px;font-size:11px}
-body.is-landscape .timer-wrap{margin:0 0 6px;flex:1;min-height:0;
-display:flex;align-items:center;justify-content:center}
-body.is-landscape .timer-svg{width:100%;height:100%;max-height:116px}
-body.is-landscape .controls{margin-bottom:0}
-body.is-landscape .controls button{padding:10px 14px;font-size:14px}
-body.is-landscape .log{grid-area:log;height:auto;min-height:0;
-max-height:none;background:rgba(10,14,22,.42);border:1px solid var(--brd);
-border-radius:14px;padding:7px 10px 6px;font-size:11.5px;line-height:16px}
-body.is-landscape .log-list{padding-bottom:10px;scroll-padding-bottom:10px}
-body.is-landscape .noise-box{grid-area:noise;margin-bottom:0;
-padding:6px 9px;border-radius:13px;display:flex;flex-direction:column;
-justify-content:center}
-body.is-landscape .nvol-box{grid-area:nvol;margin-bottom:0;
-padding:6px 10px;border-radius:13px}
-body.is-landscape .sig-box{grid-area:sig;margin-bottom:0;padding:6px 9px;
-border-radius:13px;display:flex;flex-direction:column;justify-content:center}
-body.is-landscape .svol-box{grid-area:svol;margin-bottom:0;
-padding:6px 10px;border-radius:13px}
-body.is-landscape .box-hdr{font-size:11px;margin-bottom:4px}
-body.is-landscape .chip{padding:5px 4px;font-size:11px}
-body.is-landscape .settings-wrap{grid-area:sets;display:grid;
-grid-template-columns:1fr 1fr;gap:14px;margin-bottom:0;
-background:transparent;border:none;padding:0}
-body.is-landscape .s-row{background:rgba(10,14,22,.42);
-border:1px solid var(--brd);border-radius:13px;padding:5px 10px;
-font-size:11px;gap:6px}
-body.is-landscape .s-row button{padding:4px 3px;font-size:9.5px}
-</style>
-</head>
-<body>
-<div id="ambient-bg"><div class="bg-glow"></div>
-<div class="flow-waves wave-back">
-<svg viewBox="0 0 2880 320" preserveAspectRatio="none">
-<path fill="#38bdf8" fill-opacity=".14" d="M0,160 C360,90 360,230 720,160
-C1080,90 1080,230 1440,160 C1800,90 1800,230 2160,160
-C2520,90 2520,230 2880,160 L2880,320 L0,320 Z"/></svg></div>
-<div class="flow-waves">
-<svg viewBox="0 0 2880 320" preserveAspectRatio="none">
-<path fill="#00d2ff" fill-opacity=".2" d="M0,175 C360,245 360,105 720,175
-C1080,245 1080,105 1440,175 C1800,245 1800,105 2160,175
-C2520,245 2520,105 2880,175 L2880,320 L0,320 Z"/></svg></div></div>
-<div class="app" id="appCard">
-<div class="hero-area">
-<div class="top-bar"><div id="modeLabel" class="mode">Готов к потоку</div></div>
-<div id="stopHint" class="stop-hint">Пора сделать выдох — отметка пройдена</div>
-<div class="timer-wrap" id="displayWrap">
-<svg class="timer-svg" id="displaySvg" viewBox="0 0 278 96">
-<text id="display" x="139" y="88" text-anchor="middle">00:00</text></svg></div>
-<div class="controls" id="controls">
-<button type="button" class="btn-primary" onclick="startWork()">Начать поток</button></div>
-</div>
-<div class="box noise-box">
-<div class="box-hdr"><span>Фон потока (выкл. на отдыхе)</span>
-<span id="noiseStatus" style="color:var(--rest)">Без шума</span></div>
-<div class="chips">
-<button type="button" id="n_none" class="chip rest-active" onclick="selectNoise('none')">Без шума</button>
-<button type="button" id="n_brown" class="chip" onclick="selectNoise('brown')">Водопад</button>
-<button type="button" id="n_rain" class="chip" onclick="selectNoise('rain')">Дождь</button>
-<button type="button" id="n_drone" class="chip" onclick="selectNoise('drone')">Эмбиент</button>
-</div></div>
-<div class="vol-box nvol-box"><span>Громкость фона</span>
-<input type="range" id="noiseVol" class="rest-slider" min="0" max="100"
-value="50" oninput="updateNoiseVolume(this.value)">
-<span class="vol-val" id="noiseVolLabel">50%</span></div>
-<div class="box sig-box">
-<div class="box-hdr"><span>Звук сигнала</span>
-<button type="button" class="mini-btn" onclick="playSignal()">Проверить</button></div>
-<div class="chips">
-<button type="button" id="s_gong" class="chip active" onclick="selectSignal('gong')">Гонг</button>
-<button type="button" id="s_bowl" class="chip" onclick="selectSignal('bowl')">Чаша</button>
-<button type="button" id="s_chime" class="chip" onclick="selectSignal('chime')">Перезвон</button>
-<button type="button" id="s_pulse" class="chip" onclick="selectSignal('pulse')">Пульс</button>
-</div></div>
-<div class="vol-box svol-box"><span>Громкость сигнала</span>
-<input type="range" id="signalVol" min="0" max="100" value="80"
-oninput="updateSignalVolume(this.value)">
-<span class="vol-val" id="signalVolLabel">80%</span></div>
-<div class="settings-wrap">
-<div class="s-row"><span>Доля отдыха:</span><div class="s-grp">
-<button type="button" id="r6" onclick="setRatio(6)">1/6 (17%)</button>
-<button type="button" id="r5" class="active" onclick="setRatio(5)">1/5 (20%)</button>
-<button type="button" id="r4" onclick="setRatio(4)">1/4 (25%)</button></div></div>
-<div class="s-row"><span>Стоп-кран:</span><div class="s-grp">
-<button type="button" id="sk0" onclick="setStopKran(0)">Выкл</button>
-<button type="button" id="sk1800" onclick="setStopKran(1800)">30м</button>
-<button type="button" id="sk2700" class="warn-active" onclick="setStopKran(2700)">45м</button>
-<button type="button" id="sk3600" onclick="setStopKran(3600)">60м</button>
-<button type="button" id="sk5400" onclick="setStopKran(5400)">90м</button></div></div>
-</div>
-<div class="log" id="log"><div class="log-empty">
-<div>Завершённые циклы появятся здесь</div>
-<div class="log-tip">Удерживайте строку для удаления</div></div></div>
-</div>
 <script>
 const PREFS_KEY='flow_timer_prefs_v1',SESSION_KEY='flow_timer_session_v1',
 BG_BASE_GAIN={brown:.34,rain:.28,drone:.075},
@@ -294,7 +11,7 @@ elDisplaySvg=$('displaySvg'),elDisplay=$('display'),elControls=$('controls'),
 elLog=$('log'),elNoiseStatus=$('noiseStatus'),elNoiseVol=$('noiseVol'),
 elNoiseVolLabel=$('noiseVolLabel'),elSignalVol=$('signalVol'),
 elSignalVolLabel=$('signalVolLabel');
-let state='idle',ratio=5,stopKranSec=2700,lastStopKranMilestone=0,
+var state='idle',ratio=5,stopKranSec=2700,lastStopKranMilestone=0,
 currentNoise='none',currentSignal='gong',maxNoiseVolume=.5,signalVolume=.8,
 elapsedMs=0,targetRestMs=0,workStartAt=0,restEndAt=0,lastRenderedSec=-1,
 isWideDigits=false,sessions=[];
@@ -380,6 +97,7 @@ const f=formatTime(elapsedMs);setDisplayText(f);if(stopKranSec>0){
 const m=Math.floor(elapsedMs/(stopKranSec*1000));lastStopKranMilestone=m;
 setOvertimeUI(m,m*stopKranSec)}else lastStopKranMilestone=Number(d.lastStopKranMilestone)||0;
 renderControls();startTicker();setWakeLock(true);pendingResumeAudio=true;
+saveSessionState();
 updateMediaSession('Поток: '+f,lastStopKranMilestone>0?
 'Стоп-кран: пора выдохнуть':'Темп 85%','playing')}
 else if(d.state==='paused'){elapsedMs=Number(d.elapsedMs)||0;state='paused';
@@ -393,6 +111,7 @@ restEndAt=Number(d.restEndAt)||((Number(d.savedAt)||now)+(Number(d.targetRestMs)
 const rem=restEndAt-now;if(rem>1000){targetRestMs=rem;state='rest';
 lastRenderedSec=-1;const rt=formatTime(targetRestMs);setDisplayText(rt);
 renderControls();startTicker();setWakeLock(true);pendingResumeAudio=true;
+saveSessionState();
 updateMediaSession('Отдых: '+rt,'Восстановление','playing')}
 else{state='idle';elapsedMs=0;targetRestMs=0;workStartAt=0;restEndAt=0;
 lastStopKranMilestone=0;setDisplayText('00:00');renderControls();
@@ -433,12 +152,16 @@ async function setWakeLock(a){try{if(a&&'wakeLock'in navigator&&!wakeLock){
 wakeLock=await navigator.wakeLock.request('screen');
 wakeLock.addEventListener('release',()=>wakeLock=null)}
 else if(!a&&wakeLock){wakeLock.release();wakeLock=null}}catch(e){}}
+function onWakeScreen(){if(state==='work'||state==='rest'){
+lastRenderedSec=-1;setWakeLock(true);wakeAudio();
+if(activeBg)scheduleWaveEnvelope(activeBg);tick()}}
 document.addEventListener('visibilitychange',()=>{
 const h=document.visibilityState!=='visible';
 document.body.classList.toggle('paused-anim',h);
 if(h){if(state==='work'||state==='rest')saveSessionState()}
-else if(state==='work'||state==='rest'){lastRenderedSec=-1;
-setWakeLock(true);wakeAudio();if(activeBg)scheduleWaveEnvelope(activeBg);tick()}});
+else onWakeScreen()});
+window.addEventListener('focus',onWakeScreen);
+window.addEventListener('pageshow',onWakeScreen);
 window.addEventListener('pagehide',()=>{
 if(state==='work'||state==='rest')saveSessionState();stopTicker();
 resetRestConfirm();resetLogClearConfirm();resetArmedRow();
@@ -739,8 +462,3 @@ updateMediaSession('Готов к потоку','Flow Таймер','none');
 scheduleAudioSleep(keep?4500:1500)}
 loadPrefs();
 </script>
-<script src="radio.js"></script>
-<script src="player.js"></script>
-<script src="anchors.js"></script>
-</body>
-</html>
