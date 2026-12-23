@@ -868,11 +868,6 @@ function playSignal(delaySec=0,sched=false){
 }
 function scheduleNextStopKranSignal(){
   clearScheduledSignal();
-  if(state!=='work'||stopKranSec<=0)return;
-  const curEl=Math.max(0,Date.now()-workStartAt);
-  const nm=lastStopKranMilestone+1;
-  const rem=nm*stopKranSec*1000-curEl;
-  if(rem>150){playSignal(rem/1000,true);scheduledMilestone=nm}
 }
 function reschedulePendingSignal(){
   if(state==='rest'){
@@ -910,14 +905,7 @@ function setStopKran(sec,silent=false){
     byId('sk'+v).classList.toggle('warn-active',v===sec));
   if(!silent){savePrefs();if(sec>0)playSignal()}
   if(state==='work'){
-    elapsedMs=Math.max(0,Date.now()-workStartAt);
-    if(stopKranSec>0){
-      const m=Math.floor(elapsedMs/(stopKranSec*1000));
-      lastStopKranMilestone=m;setOvertimeUI(m,m*stopKranSec);
-      scheduleNextStopKranSignal();
-    }else{
-      lastStopKranMilestone=0;setOvertimeUI(0,0);clearScheduledSignal();
-    }
+    clearScheduledSignal();
     saveSessionState();
   }
 }
