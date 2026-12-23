@@ -887,15 +887,11 @@ function updateMediaSession(title,artist,ps){
     title,artist,album:'Flow Таймер'
   });
   navigator.mediaSession.playbackState=ps;
-  navigator.mediaSession.setActionHandler('play',()=>{
+    navigator.mediaSession.setActionHandler('play',()=>{
     if(state==='paused')resumeWork();else if(state==='idle')startWork();
   });
-  navigator.mediaSession.setActionHandler('pause',()=>{
-    if(state==='work')pauseWork();
-  });
-  navigator.mediaSession.setActionHandler('stop',()=>{
-    if(state==='work'||state==='paused')finishToRest();
-    else if(state==='rest')endRest();
+  navigator.mediaSession.setActionHandler('pause',null);
+  navigator.mediaSession.setActionHandler('stop',null);
   });
 }
 function formatTime(ms){
