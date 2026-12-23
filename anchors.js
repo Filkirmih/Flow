@@ -104,10 +104,10 @@ function showAnchorToast(hitCount,nextStepSec){
 
   toast.className='anc-toast lvl-'+lvl+' show';
   toast.innerHTML=[
-    '<div class="anc-top"><span class="anc-badge">⚓ Сигнал #'+hitCount+'</span><button class="anc-close" id="ancCloseBtn" title="Закрыть">✕</button></div>',
+    '<div class="anc-top"><span class="anc-badge">⚓ Сигнал #'+hitCount+'</span><button type="button" class="anc-close" id="ancCloseBtn" title="Закрыть">✕</button></div>',
     '<div class="anc-title">'+titles[lvl]+'</div>',
     '<div class="anc-desc">Вы в потоке. '+bodyTxt+'</div>',
-    '<div class="anc-bar"><button class="anc-btn prim" id="ancRestBtn">☕ Начать отдых</button><button class="anc-btn sec" id="ancSkipBtn">Ещё поработаю</button></div>'
+    '<div class="anc-bar"><button type="button" class="anc-btn prim" id="ancRestBtn">☕ Начать отдых</button><button type="button" class="anc-btn sec" id="ancSkipBtn">Ещё поработаю</button></div>'
   ].join('');
 
   toast.querySelector('#ancCloseBtn').onclick=hideToast;
@@ -123,58 +123,7 @@ function showAnchorToast(hitCount,nextStepSec){
   toastTimer=setTimeout(hideToast,20000);
 }
 
-let hitCount=0,nextTriggerSec=0,lastBaseSec=0,lastState='',lastTitle='',isStopping=false;
-
-function readBaseStopKranSec(){
-  try{if(typeof stopKranSec==='number'&&stopKranSec>0)return stopKranSec}catch(e){}
-  const sel=document.querySelector('#stopKranSelect,select[id*="stop"],input[id*="stop"]');
-  if(sel){const v=parseFloat(sel.value);if(v>0)return v>=60?v:v*60}
-  return 2700;
-}
-
-function resetProgression(){
-  hitCount=0;
-  lastBaseSec=readBaseStopKranSec();
-  nextTriggerSec=lastBaseSec;
-}
-
-const origSetOvertimeUI=window.setOvertimeUI;
-window.setOvertimeUI=function(m,sec){
-  if(typeof origSetOvertimeUI==='function')origSetOvertimeUI.apply(this,arguments);
-  let curState='idle',curElapsed=0;
-  try{
-    if(typeof state!=='undefined')curState=state;
-    if(typeof elapsedMs!=='undefined')curElapsed=elapsedMs;
-  }catch(e){}
-  if(isStopping||curState!=='work'||!m||m<=0||curElapsed<1000)return;
-  if(hitCount===0){
-    hitCount=1;
-    const base=readBaseStopKranSec();
-    const step=calcNextStep(base,1);
-    const elSec=Math.floor(curElapsed/1000);
-    nextTriggerSec=elSec+step;
-    showAnchorToast(1,step);
-  }
-};
-
-const origFinishToRest=window.finishToRest;
-if(typeof origFinishToRest==='function'){
-  window.finishToRest=function(){
-    isStopping=true;
-    resetProgression();
-    hideToast();
-    try{return origFinishToRest.apply(this,arguments)}finally{isStopping=false}
-  };
-}
-const origStopAll=window.stopAll;
-if(typeof origStopAll==='function'){
-  window.stopAll=function(){
-    isStopping=true;
-    resetProgression();
-    hideToast();
-    try{return origStopAll.apply(this,arguments)}finally{isStopping=false}
-  };
-}
+let hitCount=0,nextTriggerSec=0,lastBaseSec=0,lastState='',lastTitle='';
 
 function fmtClock(ms){
   const total=Math.max(0,Math.floor(ms/1000));
@@ -184,27 +133,45 @@ function fmtClock(ms){
 }
 
 function updateTabAndProgression(){
-  let curState='idle',curElapsed=0,curRest=0,curBase=readBaseStopKranSec();
+  let curState='idle',curElapsed=0,curRest=0,curBase=0;
   try{
     if(typeof state!=='undefined')curState=state;
-    if(typeof elapsedMs!=='undefined')curElapsed=elapsedMs;
-    if(typeof targetRestMs!=='undefined')curRest=targetRestMs;
+    if(typeof workStartAt==='number'&&workStartAt>0&&curState==='work'){
+      curElapsed=Math.max(0,Date.now()-workStartAt);
+    }else if(typeof elapsedMs==='number'){
+      curElapsed=elapsedMs;
+    }
+    if(typeof restEndAt==='number'&&restEndAt>0&&curState==='rest'){
+      curRest=Math.max(0,restEndAt-Date.now());
+    }else if(typeof targetRestMs==='number'){
+      curRest=targetRestMs;
+    }
+    if(typeof stopKranSec==='number')curBase=stopKranSec;
   }catch(e){}
 
   if(curState!==lastState){
-    if(curState==='idle'||curState==='rest'){resetProgression();hideToast()}
-    else if(curState==='work'&&lastState==='idle'){resetProgression()}
+    if(curState==='idle'||curState==='rest'){
+      hitCount=0;nextTriggerSec=0;hideToast();
+    }else if(curState==='work'&&lastState==='idle'){
+      hitCount=0;lastBaseSec=curBase;nextTriggerSec=curBase;
+    }
     lastState=curState;
   }
 
-  if(curBase!==lastBaseSec&&hitCount===0){
+  if(curBase!==lastBaseSec){
     lastBaseSec=curBase;
-    nextTriggerSec=curBase;
+    if(curBase<=0){hitCount=0;nextTriggerSec=0;hideToast();}
+    else if(hitCount===0){nextTriggerSec=curBase;}
   }
 
-  if(curState==='work'&&curBase>0&&hitCount>=1){
+  if(curState==='work'&&curBase>0){
     const elSec=Math.floor(curElapsed/1000);
-    if(nextTriggerSec>0&&elSec>=nextTriggerSec){
+    if(hitCount===0&&elSec>=curBase){
+      hitCount=1;
+      const step=calcNextStep(curBase,1);
+      nextTriggerSec=elSec+step;
+      showAnchorToast(1,step);
+    }else if(hitCount>=1&&nextTriggerSec>0&&elSec>=nextTriggerSec){
       hitCount++;
       const step=calcNextStep(curBase,hitCount);
       nextTriggerSec=elSec+step;
@@ -221,6 +188,8 @@ function updateTabAndProgression(){
   setFavicon(iconMode);
 }
 
-setInterval(updateTabAndProgression,1000);
+setInterval(updateTabAndProgression,500);
+document.addEventListener('visibilitychange',updateTabAndProgression);
+window.addEventListener('focus',updateTabAndProgression);
 updateTabAndProgression();
 })();
