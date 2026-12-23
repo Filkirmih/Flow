@@ -59,11 +59,11 @@
 
   const st = document.createElement('style');
   st.textContent = [
-    '.anc-toast{position:fixed;top:18px;right:18px;z-index:99999;width:350px;max-width:calc(100vw - 36px);background:rgba(17,22,33,.95);backdrop-filter:blur(16px);border-radius:18px;padding:14px 16px;box-shadow:0 16px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:10px;transform:translateY(-20px);opacity:0;pointer-events:none;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .25s}',
+    '.anc-toast{position:fixed;bottom:18px;right:18px;z-index:99999;width:350px;max-width:calc(100vw - 36px);background:rgba(17,22,33,.96);backdrop-filter:blur(16px);border-radius:18px;padding:14px 16px;box-shadow:0 16px 40px rgba(0,0,0,.65);display:flex;flex-direction:column;gap:10px;transform:translateY(24px);opacity:0;pointer-events:none;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .25s}',
     '.anc-toast.show{transform:translateY(0);opacity:1;pointer-events:auto}',
-    '.anc-toast.lvl-1{border:1px solid rgba(104,184,142,.72);box-shadow:0 16px 40px rgba(0,0,0,.6),0 0 24px rgba(104,184,142,.24)}',
-    '.anc-toast.lvl-2{border:1px solid rgba(229,192,91,.78);box-shadow:0 16px 40px rgba(0,0,0,.6),0 0 26px rgba(229,192,91,.26)}',
-    '.anc-toast.lvl-3{border:1px solid rgba(224,108,117,.82);box-shadow:0 16px 40px rgba(0,0,0,.6),0 0 28px rgba(224,108,117,.3)}',
+    '.anc-toast.lvl-1{border:1px solid rgba(104,184,142,.75);box-shadow:0 16px 40px rgba(0,0,0,.65),0 0 24px rgba(104,184,142,.26)}',
+    '.anc-toast.lvl-2{border:1px solid rgba(229,192,91,.8);box-shadow:0 16px 40px rgba(0,0,0,.65),0 0 26px rgba(229,192,91,.28)}',
+    '.anc-toast.lvl-3{border:1px solid rgba(224,108,117,.85);box-shadow:0 16px 40px rgba(0,0,0,.65),0 0 28px rgba(224,108,117,.32)}',
     '.anc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}',
     '.anc-badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:8px}',
     '.lvl-1 .anc-badge{background:rgba(104,184,142,.22);color:#8ce0b3}',
@@ -88,9 +88,7 @@
   toast.className = 'anc-toast lvl-1';
   document.body.appendChild(toast);
 
-  let toastTimer = 0;
   function hideToast() {
-    clearTimeout(toastTimer);
     toast.classList.remove('show');
   }
 
@@ -98,12 +96,11 @@
     const m = Math.floor(sec / 60);
     const s = sec % 60;
     if (m === 0) return s + ' сек.';
-    return s ? `${m}:${String(s).padStart(2, '0')}` : `${m} мин.`;
+    return s ? `${m} мин. ${s} сек.` : `${m} мин.`;
   }
 
   function calcNextStep(baseSec, hitNum) {
-    const minFloor = baseSec >= 2400 ? 84 : 60;
-    return Math.max(minFloor, Math.round(baseSec / Math.pow(2, hitNum)));
+    return Math.max(60, Math.round(baseSec / Math.pow(2, hitNum)));
   }
 
   function sendDesktopNotification(hitCount, title, body) {
@@ -115,7 +112,7 @@
         icon,
         tag: 'flow-anchor',
         renotify: true,
-        requireInteraction: hitCount >= 2
+        requireInteraction: true
       });
       n.onclick = () => {
         window.focus();
@@ -131,7 +128,7 @@
       2: 'Второе напоминание — пора отдохнуть',
       3: 'Пора завершить подход и выдохнуть'
     };
-    const bodyTxt = 'Следующее напоминание через ' + fmtStep(nextStepSec) + ', если продолжите работу.';
+    const bodyTxt = 'Следующий сигнал через ' + fmtStep(nextStepSec) + ', если продолжите работу.';
 
     toast.className = 'anc-toast lvl-' + lvl + ' show';
     toast.innerHTML = [
@@ -149,9 +146,23 @@
     };
 
     sendDesktopNotification(hitCount, '⚓ ' + titles[lvl], bodyTxt);
+  }
 
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(hideToast, 20000);
+  function syncProgressionFromElapsed(baseSec, elSec) {
+    if (baseSec <= 0 || elSec < baseSec) {
+      return { hits: 0, nextSec: baseSec };
+    }
+    let hits = 1;
+    let cursor = baseSec;
+    while (true) {
+      const step = calcNextStep(baseSec, hits);
+      if (cursor + step <= elSec) {
+        cursor += step;
+        hits++;
+      } else {
+        return { hits, nextSec: cursor + step };
+      }
+    }
   }
 
   let hitCount = 0;
@@ -168,6 +179,25 @@
     const mm = String(m).padStart(2, '0');
     const ss = String(s).padStart(2, '0');
     return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  function triggerStopKranAlert(hits, elSec, step) {
+    if (typeof window.lastStopKranMilestone !== 'undefined') {
+      window.lastStopKranMilestone = hits;
+    }
+    if (typeof window.setOvertimeUI === 'function') {
+      window.setOvertimeUI(hits, elSec);
+    }
+    if (typeof window.playSignal === 'function') {
+      window.playSignal();
+    }
+    if (typeof window.triggerVibe === 'function') {
+      window.triggerVibe(hits === 1 ? [180, 100, 180] : [220, 100, 220, 100, 220]);
+    }
+    if (typeof window.saveSessionState === 'function') {
+      window.saveSessionState();
+    }
+    showAnchorToast(hits, step);
   }
 
   function updateTabAndProgression() {
@@ -190,15 +220,22 @@
       if (typeof stopKranSec === 'number') curBase = stopKranSec;
     } catch (e) {}
 
+    const elSec = Math.floor(curElapsed / 1000);
+
     if (curState !== lastState) {
       if (curState === 'idle' || curState === 'rest') {
         hitCount = 0;
         nextTriggerSec = 0;
         hideToast();
-      } else if (curState === 'work' && lastState === 'idle') {
-        hitCount = 0;
+      } else if (curState === 'work') {
         lastBaseSec = curBase;
-        nextTriggerSec = curBase;
+        const synced = syncProgressionFromElapsed(curBase, elSec);
+        hitCount = synced.hits;
+        nextTriggerSec = synced.nextSec;
+        if (hitCount > 0 && typeof window.setOvertimeUI === 'function') {
+          window.lastStopKranMilestone = hitCount;
+          window.setOvertimeUI(hitCount, elSec);
+        }
       }
       lastState = curState;
     }
@@ -209,26 +246,23 @@
         hitCount = 0;
         nextTriggerSec = 0;
         hideToast();
-      } else if (hitCount === 0) {
-        nextTriggerSec = curBase;
+        if (typeof window.lastStopKranMilestone !== 'undefined') window.lastStopKranMilestone = 0;
+        if (typeof window.setOvertimeUI === 'function') window.setOvertimeUI(0, 0);
+      } else if (curState === 'work' || curState === 'paused') {
+        const synced = syncProgressionFromElapsed(curBase, elSec);
+        hitCount = synced.hits;
+        nextTriggerSec = synced.nextSec;
+        if (typeof window.lastStopKranMilestone !== 'undefined') window.lastStopKranMilestone = hitCount;
+        if (typeof window.setOvertimeUI === 'function') window.setOvertimeUI(hitCount, hitCount > 0 ? elSec : 0);
+        if (hitCount === 0) hideToast();
       }
     }
 
-    if (curState === 'work' && curBase > 0) {
-      const elSec = Math.floor(curElapsed / 1000);
-      if (hitCount === 0 && elSec >= curBase) {
-        hitCount = 1;
-        const step = calcNextStep(curBase, 1);
-        nextTriggerSec = elSec + step;
-        showAnchorToast(1, step);
-      } else if (hitCount >= 1 && nextTriggerSec > 0 && elSec >= nextTriggerSec) {
-        hitCount++;
-        const step = calcNextStep(curBase, hitCount);
-        nextTriggerSec = elSec + step;
-        if (typeof window.playSignal === 'function') window.playSignal();
-        if (typeof window.triggerVibe === 'function') window.triggerVibe([200, 100, 200]);
-        showAnchorToast(hitCount, step);
-      }
+    if (curState === 'work' && curBase > 0 && nextTriggerSec > 0 && elSec >= nextTriggerSec) {
+      hitCount++;
+      const step = calcNextStep(curBase, hitCount);
+      nextTriggerSec = elSec + step;
+      triggerStopKranAlert(hitCount, elSec, step);
     }
 
     const titleText = curState === 'rest' ? fmtClock(curRest) : fmtClock(curElapsed);
