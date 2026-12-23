@@ -73,35 +73,25 @@ const op=HTMLAudioElement.prototype.play;
 HTMLAudioElement.prototype.play=function(){
 if(this!==rAudio&&!this.dataset?.flowMusic)triggerDuck(2200);
 return op.apply(this,arguments)}}catch(e){}
-const savePlayFlag=()=>{
-  const mc=window.FlowMedia?.musicCtrl;
-  const m=(rPlaying||wantAutoResume)?'radio':
-    (mc?.isPlaying()||window._wantMusicResume)?'music':'';
-  try{localStorage.setItem('flow_media_playing',m)}catch(e){}
-};
-window.addEventListener('beforeunload',savePlayFlag);
-window.addEventListener('pagehide',savePlayFlag);
-function tryResumeRadio(){
-  if(!wantAutoResume||!prefs.current||rPlaying)return;
-  if(!rAudio.src||rAudio.src===location.href)rAudio.src=prefs.current.url;
-  applyEffVol();
-  rAudio.play().then(()=>{
-    wantAutoResume=false;rBuf=false;rPlaying=true;err='';renderAll();
-  }).catch(e=>{
-    if(e?.name!=='NotAllowedError'){wantAutoResume=false}
-  });
-}
+function tryResumeRadio(){if(!wantAutoResume||!prefs.current||rPlaying)return;
+if(!rAudio.src||rAudio.src===location.href)rAudio.src=prefs.current.url;
+applyEffVol();rAudio.play().then(()=>{wantAutoResume=false;rBuf=false;
+rPlaying=true;err='';renderAll()}).catch(e=>{
+if(e?.name!=='NotAllowedError')wantAutoResume=false})}
 document.addEventListener('click',tryResumeRadio,{passive:true});
 document.addEventListener('keydown',tryResumeRadio,{passive:true});
 window.FlowMedia={activeSource:'radio',musicCtrl:null,
 getVol:()=>prefs.vol*duckMult,setVol:v=>{
 prefs.vol=Math.max(0,Math.min(1,v));applyEffVol();save();syncVolUI()},
 isAnyPlaying:()=>rPlaying||(window.FlowMedia.musicCtrl?.isPlaying()||false),
-stopRadio:()=>{wantAutoResume=false;if(rPlaying||rBuf){rAudio.pause();
-rAudio.removeAttribute('src');rAudio.load();rPlaying=false;rBuf=false}},
-stopMusic:()=>{window._wantMusicResume=false;window.FlowMedia.musicCtrl?.stop()},
-resumeAfterReload:tryResumeRadio,
-refresh:()=>{if(!isHidden)renderAll()}};
+stopRadio:(keepFlag=false)=>{wantAutoResume=false;
+if(!keepFlag)try{localStorage.setItem('flow_media_playing','')}catch(e){}
+if(rPlaying||rBuf){rAudio.pause();rAudio.removeAttribute('src');
+rAudio.load();rPlaying=false;rBuf=false}},
+stopMusic:(keepFlag=false)=>{window._wantMusicResume=false;
+if(!keepFlag)try{localStorage.setItem('flow_media_playing','')}catch(e){}
+window.FlowMedia.musicCtrl?.stop()},
+resumeAfterReload:tryResumeRadio,refresh:()=>{if(!isHidden)renderAll()}};
 document.addEventListener('visibilitychange',()=>{isHidden=document.hidden;
 document.body.classList.toggle('bg-sleep',isHidden);
 if(!isHidden)renderAll()});
@@ -248,10 +238,12 @@ cc:'',logo:''},ex=prefs.favorites.findIndex(x=>x.url===u);
 if(ex>=0)prefs.favorites.splice(ex,1);prefs.favorites.unshift(stObj);
 save();addUrlOpen=false;addUrlErr='';playSt(stObj)}
 function playSt(s){if(!s?.url)return;wantAutoResume=false;
-window.FlowMedia.stopMusic();window.FlowMedia.activeSource='radio';
-err='';prefs.current=s;save();rAudio.src=s.url;applyEffVol();
-rBuf=true;rPlaying=true;renderAll();rAudio.play().catch(()=>{
-rPlaying=false;rBuf=false;purgeDeadUrl(s.url);
+window.FlowMedia.stopMusic(true);window.FlowMedia.activeSource='radio';
+err='';prefs.current=s;save();
+try{localStorage.setItem('flow_media_playing','radio')}catch(e){}
+rAudio.src=s.url;applyEffVol();rBuf=true;rPlaying=true;renderAll();
+rAudio.play().catch(()=>{rPlaying=false;rBuf=false;purgeDeadUrl(s.url);
+try{localStorage.setItem('flow_media_playing','')}catch(e){}
 err='Поток недоступен — удалён';renderAll()})}
 function toggleRadioPlay(){if(!prefs.current){
 prefs.favorites.length?playSt(prefs.favorites[0]):
@@ -269,6 +261,7 @@ rAudio.addEventListener('waiting',()=>{if(rPlaying){rBuf=true;
 renderHeader()}});
 rAudio.addEventListener('error',()=>{if(rPlaying){rPlaying=false;
 rBuf=false;if(prefs.current)purgeDeadUrl(prefs.current.url);
+try{localStorage.setItem('flow_media_playing','')}catch(e){}
 err='Поток недоступен — удалён';renderAll()}});
 async function fetchFast(q){const ms=fastMirror?[fastMirror]:API;
 try{return await Promise.any(ms.map(async m=>{
@@ -481,7 +474,5 @@ function renderAll(){renderHeader();renderRadioFavTop();
 window.FlowMedia.musicCtrl?.renderFavTop(favMusicCol);
 window.FlowMedia.musicCtrl?.renderPane(paneMusic);renderRadioPane(false)}
 renderAll();setTimeout(()=>loadGenre('top',true),350);
-if(wantAutoResume&&prefs.current){setTimeout(()=>{
-if(wantAutoResume&&!rPlaying){rAudio.src=prefs.current.url;applyEffVol();
-rAudio.play().then(()=>{wantAutoResume=false;rPlaying=true;renderAll()}).catch(()=>{})}},200)}
+if(wantAutoResume&&prefs.current)setTimeout(tryResumeRadio,200);
 })();
