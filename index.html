@@ -116,15 +116,26 @@ updateMediaSession('Отдых: '+rt,'Восстановление','playing')}
 else{state='idle';elapsedMs=0;targetRestMs=0;workStartAt=0;restEndAt=0;
 lastStopKranMilestone=0;setDisplayText('00:00');renderControls();
 saveSessionState();pendingResumeAudio=true}}}catch(e){}}
-function unlockRestoredAudio(){if(!pendingResumeAudio)return;
-pendingResumeAudio=false;wakeAudio();if(state==='work'){
-elapsedMs=Math.max(0,Date.now()-workStartAt);
-startBackgroundSound(currentNoise,.6);scheduleNextStopKranSignal()}
-else if(state==='rest'){targetRestMs=Math.max(0,restEndAt-Date.now());
-if(targetRestMs>150)playSignal(targetRestMs/1000,true)}
-else if(state==='idle'){playSignal();triggerVibe([260,120,260,120,380])}}
-document.addEventListener('pointerdown',unlockRestoredAudio,{passive:true});
-document.addEventListener('keydown',unlockRestoredAudio,{passive:true});
+function unlockRestoredAudio(){
+  if(pendingResumeAudio){
+    pendingResumeAudio=false;
+    wakeAudio();
+    if(state==='work'){
+      elapsedMs=Math.max(0,Date.now()-workStartAt);
+      startBackgroundSound(currentNoise,.6);
+      scheduleNextStopKranSignal();
+    }else if(state==='rest'){
+      targetRestMs=Math.max(0,restEndAt-Date.now());
+      if(targetRestMs>150)playSignal(targetRestMs/1000,true);
+    }else if(state==='idle'){
+      playSignal();
+      triggerVibe([260,120,260,120,380]);
+    }
+  }
+  if(window.FlowMedia&&typeof window.FlowMedia.resumeAfterReload==='function'){
+    window.FlowMedia.resumeAfterReload();
+  }
+}
 function renderSliderTrack(el,pct,c){el.style.setProperty('--track-bg',
 'linear-gradient(to right,'+c+' 0%,'+c+' '+pct+'%,rgba(255,255,255,.35) '+
 pct+'%,rgba(255,255,255,.35) 100%)')}
