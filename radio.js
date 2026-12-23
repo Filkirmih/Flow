@@ -73,19 +73,34 @@ const op=HTMLAudioElement.prototype.play;
 HTMLAudioElement.prototype.play=function(){
 if(this!==rAudio&&!this.dataset?.flowMusic)triggerDuck(2200);
 return op.apply(this,arguments)}}catch(e){}
-window.addEventListener('beforeunload',()=>{
-const mc=window.FlowMedia?.musicCtrl;
-const m=rPlaying?'radio':mc?.isPlaying()?'music':'';
-try{localStorage.setItem('flow_media_playing',m)}catch(e){}});
+const savePlayFlag=()=>{
+  const mc=window.FlowMedia?.musicCtrl;
+  const m=(rPlaying||wantAutoResume)?'radio':
+    (mc?.isPlaying()||window._wantMusicResume)?'music':'';
+  try{localStorage.setItem('flow_media_playing',m)}catch(e){}
+};
+window.addEventListener('beforeunload',savePlayFlag);
+window.addEventListener('pagehide',savePlayFlag);
+function tryResumeRadio(){
+  if(!wantAutoResume||!prefs.current||rPlaying)return;
+  if(!rAudio.src||rAudio.src===location.href)rAudio.src=prefs.current.url;
+  applyEffVol();
+  rAudio.play().then(()=>{
+    wantAutoResume=false;rBuf=false;rPlaying=true;err='';renderAll();
+  }).catch(e=>{
+    if(e?.name!=='NotAllowedError'){wantAutoResume=false}
+  });
+}
+document.addEventListener('click',tryResumeRadio,{passive:true});
+document.addEventListener('keydown',tryResumeRadio,{passive:true});
 window.FlowMedia={activeSource:'radio',musicCtrl:null,
 getVol:()=>prefs.vol*duckMult,setVol:v=>{
 prefs.vol=Math.max(0,Math.min(1,v));applyEffVol();save();syncVolUI()},
 isAnyPlaying:()=>rPlaying||(window.FlowMedia.musicCtrl?.isPlaying()||false),
 stopRadio:()=>{wantAutoResume=false;if(rPlaying||rBuf){rAudio.pause();
 rAudio.removeAttribute('src');rAudio.load();rPlaying=false;rBuf=false}},
-stopMusic:()=>window.FlowMedia.musicCtrl?.stop(),
-resumeAfterReload:()=>{if(!wantAutoResume)return;wantAutoResume=false;
-if(prefs.current&&!rPlaying)playSt(prefs.current)},
+stopMusic:()=>{window._wantMusicResume=false;window.FlowMedia.musicCtrl?.stop()},
+resumeAfterReload:tryResumeRadio,
 refresh:()=>{if(!isHidden)renderAll()}};
 document.addEventListener('visibilitychange',()=>{isHidden=document.hidden;
 document.body.classList.toggle('bg-sleep',isHidden);
