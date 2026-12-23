@@ -34,11 +34,10 @@ function setFavicon(mode){
 function askNotificationPermission(){
   if(!('Notification'in window))return;
   if(Notification.permission==='default'){
-    try{Notification.requestPermission()}catch(e){}
+    Notification.requestPermission();
   }
 }
-document.addEventListener('pointerdown',askNotificationPermission,{once:true});
-document.addEventListener('keydown',askNotificationPermission,{once:true});
+document.addEventListener('click',askNotificationPermission,{once:true});
 
 const st=document.createElement('style');
 st.textContent=[
