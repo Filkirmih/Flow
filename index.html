@@ -1,3 +1,286 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<link id="initFav" rel="icon" type="image/svg+xml">
+<script>
+document.getElementById('initFav').href='data:image/svg+xml,'+
+encodeURIComponent('<svg xmlns="http://w3.org" viewBox="0 0 64 64">'+
+'<defs><linearGradient id="g" x1="0%" y1="100%" x2="100%" y2="0%">'+
+'<stop offset="0%" stop-color="#6d5dfc"/>'+
+'<stop offset="55%" stop-color="#a29bfe"/>'+
+'<stop offset="100%" stop-color="#ffffff"/></linearGradient></defs>'+
+'<rect width="64" height="64" rx="16" fill="#181a1f"/>'+
+'<g fill="none" stroke="url(#g)">'+
+'<circle cx="32" cy="32" r="23" stroke-width="2.6" opacity=".85"/>'+
+'<circle cx="32" cy="32" r="17" stroke-width="3"/>'+
+'<circle cx="32" cy="32" r="11.5" stroke-width="2.4" opacity=".8"/>'+
+'</g></svg>');
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,
+maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1015">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Flow — Таймер плавного потока</title>
+<style>
+:root{--bg:#0d1015;--card:rgba(25,29,38,.58);--text:#e6e8ec;--muted:#9aa1b0;
+--work:#5b9bd5;--rest:#68b88e;--w1:#e5c05b;--w2:#e09f5a;--w3:#e05a5a;
+--brd:rgba(255,255,255,.1)}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,
+BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;
+-webkit-tap-highlight-color:transparent;user-select:none;touch-action:none}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;
+overscroll-behavior:none;background:var(--bg);color:var(--text)}
+body{display:flex;justify-content:center;align-items:center;
+padding:calc(12px + env(safe-area-inset-top))
+calc(18px + env(safe-area-inset-right))
+calc(12px + env(safe-area-inset-bottom))
+calc(18px + env(safe-area-inset-left))}
+#ambient-bg{position:fixed;inset:0;z-index:0;overflow:hidden;contain:strict;
+pointer-events:none;background:linear-gradient(135deg,#090d16 0%,
+#111d2e 50%,#0a192f 100%)}
+.bg-glow{position:absolute;top:20%;left:50%;width:280px;height:280px;
+margin-left:-140px;border-radius:50%;animation:bgBreathe 6s infinite
+ease-in-out;background:radial-gradient(circle,rgba(91,155,213,.24) 0%,
+rgba(91,155,213,0) 70%)}
+.flow-waves{position:absolute;bottom:0;left:0;width:200%;height:62%;
+will-change:transform;animation:waveMove 12s infinite linear}
+.flow-waves.wave-back{height:70%;opacity:.65;
+animation:waveMove 18s infinite linear reverse}
+.flow-waves svg{width:100%;height:100%;display:block}
+body.paused-anim .bg-glow,body.paused-anim .flow-waves{
+animation-play-state:paused}
+@keyframes bgBreathe{0%,100%{transform:scale3d(.85,.85,1);opacity:.55}
+50%{transform:scale3d(1.25,1.25,1);opacity:1}}
+@keyframes waveMove{0%{transform:translate3d(0,0,0)}
+100%{transform:translate3d(-50%,0,0)}}
+.app{position:relative;z-index:1;background:var(--card);border-radius:24px;
+backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+border:1px solid var(--brd);padding:15px 15px 13px;width:100%;
+max-width:390px;max-height:100%;display:flex;flex-direction:column;
+text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.45);
+transition:border-color .4s,box-shadow .4s;overflow-y:auto;
+overflow-x:hidden;touch-action:pan-y;contain:layout style}
+.app.overtime-1{border-color:var(--w1);
+box-shadow:0 16px 40px rgba(0,0,0,.45),0 0 18px rgba(229,192,91,.16)}
+.app.overtime-2{border-color:var(--w2);
+box-shadow:0 16px 40px rgba(0,0,0,.45),0 0 20px rgba(224,159,90,.22)}
+.app.overtime-3{border-color:var(--w3);
+box-shadow:0 16px 40px rgba(0,0,0,.45),0 0 24px rgba(224,90,90,.28)}
+.top-bar{display:flex;align-items:center;justify-content:center;
+position:relative;min-height:20px;margin-bottom:2px;flex-shrink:0}
+.mode{font-size:13px;letter-spacing:1px;text-transform:uppercase;
+color:var(--muted);font-weight:600;transition:color .4s;padding:0 12px}
+.mode.work{color:var(--work)}.mode.rest{color:var(--rest)}
+.mode.warn-1{color:var(--w1)}.mode.warn-2{color:var(--w2)}
+.mode.warn-3{color:var(--w3)}
+.stop-hint{font-size:12px;color:var(--w1);min-height:15px;margin-bottom:2px;
+opacity:0;transition:opacity .3s,color .4s;flex-shrink:0}
+.stop-hint.visible{opacity:1}.stop-hint.warn-1{color:var(--w1)}
+.stop-hint.warn-2{color:var(--w2)}.stop-hint.warn-3{color:var(--w3)}
+.timer-wrap{width:100%;margin:0 0 10px;flex-shrink:0;transition:filter .4s;
+filter:drop-shadow(0 4px 20px rgba(91,155,213,.28))}
+.timer-wrap.rest-glow{filter:drop-shadow(0 4px 20px rgba(104,184,142,.30))}
+.timer-svg{width:100%;height:auto;display:block;overflow:visible}
+.timer-svg text{fill:#f4f7fb;font-size:112px;font-weight:200;
+font-variant-numeric:tabular-nums;letter-spacing:-3px}
+.controls{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;
+margin-bottom:10px;flex-shrink:0}
+button{border:none;border-radius:16px;padding:12px 16px;font-size:15px;
+font-weight:500;letter-spacing:.3px;cursor:pointer;touch-action:manipulation;
+transition:transform .12s,background .25s,border-color .25s,box-shadow .25s}
+button:active{transform:scale(.97)}
+.btn-primary{background:linear-gradient(180deg,rgba(91,155,213,.30) 0%,
+rgba(91,155,213,.16) 100%);border:1px solid rgba(91,155,213,.58);
+color:#eef5fc;flex:1;min-width:120px;box-shadow:0 6px 20px
+rgba(91,155,213,.16),inset 0 1px 0 rgba(255,255,255,.14)}
+.btn-rest{background:linear-gradient(180deg,rgba(104,184,142,.30) 0%,
+rgba(104,184,142,.16) 100%);border:1px solid rgba(104,184,142,.58);
+color:#eaf8f0;flex:1;min-width:120px;box-shadow:0 6px 20px
+rgba(104,184,142,.15),inset 0 1px 0 rgba(255,255,255,.14)}
+.btn-warn{background:linear-gradient(180deg,rgba(224,159,90,.34) 0%,
+rgba(224,159,90,.18) 100%);border:1px solid rgba(224,159,90,.75);
+color:#fff4e8;flex:1;min-width:120px;box-shadow:0 6px 20px
+rgba(224,159,90,.20),inset 0 1px 0 rgba(255,255,255,.16)}
+.btn-secondary{background:rgba(255,255,255,.06);color:var(--text);
+border:1px solid rgba(255,255,255,.14)}
+.box{background:rgba(10,14,22,.42);border:1px solid var(--brd);
+border-radius:15px;padding:8px 10px;margin-bottom:8px;text-align:left;
+flex-shrink:0}
+.box-hdr{display:flex;justify-content:space-between;align-items:center;
+font-size:12px;color:var(--muted);margin-bottom:6px}
+.chips{display:flex;gap:5px}
+.chip{padding:6px;font-size:11.5px;border-radius:9px;color:var(--muted);
+background:rgba(255,255,255,.04);border:1px solid var(--brd);flex:1;
+min-width:0;text-align:center;white-space:nowrap}
+.chip.active{border-color:var(--work);color:var(--text);
+background:rgba(91,155,213,.24)}
+.chip.rest-active{border-color:var(--rest);color:var(--text);
+background:rgba(104,184,142,.24)}
+.mini-btn{padding:3px 9px;font-size:11px;border-radius:7px;flex-shrink:0;
+background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.12);
+color:var(--text)}
+.mini-btn.warn{background:rgba(224,159,90,.22);color:#fff4e8;
+border-color:rgba(224,159,90,.65)}
+.mini-btn.del{background:rgba(224,90,90,.28);color:#ffecec;
+border-color:rgba(224,90,90,.75);padding:2px 8px}
+.vol-box{background:rgba(10,14,22,.42);border:1px solid var(--brd);
+border-radius:14px;padding:7px 10px;margin-bottom:8px;display:flex;
+align-items:center;gap:9px;font-size:11.5px;color:var(--muted);flex-shrink:0}
+.vol-val{min-width:34px;text-align:right;font-variant-numeric:tabular-nums;
+color:var(--text)}
+input[type="range"]{-webkit-appearance:none;appearance:none;flex:1;
+height:18px;background:transparent;outline:none;cursor:pointer;
+touch-action:pan-x}
+input[type="range"]::-webkit-slider-runnable-track{width:100%;height:2px;
+border-radius:1px;background:var(--track-bg,rgba(255,255,255,.35))}
+input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;
+appearance:none;width:12px;height:12px;border-radius:50%;
+background:var(--work);margin-top:-5px}
+input[type="range"].rest-slider::-webkit-slider-thumb{background:var(--rest)}
+input[type="range"]::-moz-range-track{width:100%;height:2px;
+border-radius:1px;background:var(--track-bg,rgba(255,255,255,.35))}
+input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:none;
+border-radius:50%;background:var(--work)}
+input[type="range"].rest-slider::-moz-range-thumb{background:var(--rest)}
+.settings-wrap{display:flex;flex-direction:column;gap:10px;margin-bottom:8px;
+flex-shrink:0}
+.s-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
+font-size:12.5px;color:var(--muted);padding:0 2px}
+.s-row>span{white-space:nowrap;flex-shrink:0}
+.s-grp{display:flex;gap:4px;flex-wrap:nowrap;flex:1;min-width:0}
+.s-row button{padding:6px 5px;font-size:10.5px;border-radius:8px;
+background:rgba(255,255,255,.04);border:1px solid var(--brd);
+color:var(--muted);white-space:nowrap;flex:1;min-width:0;text-align:center}
+.s-row button.active{border-color:var(--work);color:var(--text);
+background:rgba(91,155,213,.22)}
+.s-row button.warn-active{border-color:var(--w2);color:var(--text);
+background:rgba(224,159,90,.22)}
+.log{border-top:1px solid var(--brd);padding-top:7px;text-align:left;
+font-size:12px;line-height:17px;color:var(--muted);flex:none;height:122px;
+min-height:122px;max-height:122px;display:flex;flex-direction:column;
+overflow:hidden}
+.log-hdr{display:flex;justify-content:space-between;align-items:center;
+gap:6px;margin-bottom:4px;padding-bottom:4px;font-size:11px;
+border-bottom:1px solid rgba(255,255,255,.06);color:var(--muted);
+flex-shrink:0}
+.log-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+touch-action:pan-y;padding-bottom:8px;scroll-padding-bottom:8px}
+.log-stats{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.st-c{color:var(--text);font-weight:500}
+.st-w{color:var(--work);font-weight:500}
+.st-r{color:var(--rest);font-weight:500}
+.log-list,.log-item,.log-item span,.log-empty,.log-tip{touch-action:pan-y}
+.log-empty{text-align:center;padding:8px 4px}
+.log-tip{text-align:center;font-size:10.5px;opacity:.62;margin-top:4px}
+.log-item{display:flex;justify-content:space-between;align-items:center;
+gap:6px;padding:3px 4px;border-radius:7px;transition:background .15s}
+.log-item.armed{background:rgba(224,90,90,.16);color:var(--text)}
+body.is-landscape{padding:8px 14px}
+body.is-landscape .app{max-width:none;width:100%;height:100%;display:grid;
+grid-template-columns:1fr 1fr;grid-template-rows:1fr auto auto auto auto;
+grid-template-areas:"log hero" "noise nvol" "sig svol" "radio radio"
+"sets sets";column-gap:14px;row-gap:6px;padding:10px 14px;
+align-items:stretch}
+body.is-landscape .hero-area{grid-area:hero;display:flex;
+flex-direction:column;justify-content:flex-start;min-height:0}
+body.is-landscape .top-bar{margin-bottom:1px;min-height:18px}
+body.is-landscape .mode{font-size:12px}
+body.is-landscape .stop-hint{margin-bottom:2px;min-height:13px;font-size:11px}
+body.is-landscape .timer-wrap{margin:0 0 6px;flex:1;min-height:0;
+display:flex;align-items:center;justify-content:center}
+body.is-landscape .timer-svg{width:100%;height:100%;max-height:116px}
+body.is-landscape .controls{margin-bottom:0}
+body.is-landscape .controls button{padding:10px 14px;font-size:14px}
+body.is-landscape .log{grid-area:log;height:auto;min-height:0;
+max-height:none;background:rgba(10,14,22,.42);border:1px solid var(--brd);
+border-radius:14px;padding:7px 10px 6px;font-size:11.5px;line-height:16px}
+body.is-landscape .log-list{padding-bottom:10px;scroll-padding-bottom:10px}
+body.is-landscape .noise-box{grid-area:noise;margin-bottom:0;
+padding:6px 9px;border-radius:13px;display:flex;flex-direction:column;
+justify-content:center}
+body.is-landscape .nvol-box{grid-area:nvol;margin-bottom:0;
+padding:6px 10px;border-radius:13px}
+body.is-landscape .sig-box{grid-area:sig;margin-bottom:0;padding:6px 9px;
+border-radius:13px;display:flex;flex-direction:column;justify-content:center}
+body.is-landscape .svol-box{grid-area:svol;margin-bottom:0;
+padding:6px 10px;border-radius:13px}
+body.is-landscape .box-hdr{font-size:11px;margin-bottom:4px}
+body.is-landscape .chip{padding:5px 4px;font-size:11px}
+body.is-landscape .settings-wrap{grid-area:sets;display:grid;
+grid-template-columns:1fr 1fr;gap:14px;margin-bottom:0;
+background:transparent;border:none;padding:0}
+body.is-landscape .s-row{background:rgba(10,14,22,.42);
+border:1px solid var(--brd);border-radius:13px;padding:5px 10px;
+font-size:11px;gap:6px}
+body.is-landscape .s-row button{padding:4px 3px;font-size:9.5px}
+</style>
+</head>
+<body>
+<div id="ambient-bg"><div class="bg-glow"></div>
+<div class="flow-waves wave-back">
+<svg viewBox="0 0 2880 320" preserveAspectRatio="none">
+<path fill="#38bdf8" fill-opacity=".14" d="M0,160 C360,90 360,230 720,160
+C1080,90 1080,230 1440,160 C1800,90 1800,230 2160,160
+C2520,90 2520,230 2880,160 L2880,320 L0,320 Z"/></svg></div>
+<div class="flow-waves">
+<svg viewBox="0 0 2880 320" preserveAspectRatio="none">
+<path fill="#00d2ff" fill-opacity=".2" d="M0,175 C360,245 360,105 720,175
+C1080,245 1080,105 1440,175 C1800,245 1800,105 2160,175
+C2520,245 2520,105 2880,175 L2880,320 L0,320 Z"/></svg></div></div>
+<div class="app" id="appCard">
+<div class="hero-area">
+<div class="top-bar"><div id="modeLabel" class="mode">Готов к потоку</div></div>
+<div id="stopHint" class="stop-hint">Пора сделать выдох — отметка пройдена</div>
+<div class="timer-wrap" id="displayWrap">
+<svg class="timer-svg" id="displaySvg" viewBox="0 0 278 96">
+<text id="display" x="139" y="88" text-anchor="middle">00:00</text></svg></div>
+<div class="controls" id="controls">
+<button type="button" class="btn-primary" onclick="startWork()">Начать поток</button></div>
+</div>
+<div class="box noise-box">
+<div class="box-hdr"><span>Фон потока (выкл. на отдыхе)</span>
+<span id="noiseStatus" style="color:var(--rest)">Без шума</span></div>
+<div class="chips">
+<button type="button" id="n_none" class="chip rest-active" onclick="selectNoise('none')">Без шума</button>
+<button type="button" id="n_brown" class="chip" onclick="selectNoise('brown')">Водопад</button>
+<button type="button" id="n_rain" class="chip" onclick="selectNoise('rain')">Дождь</button>
+<button type="button" id="n_drone" class="chip" onclick="selectNoise('drone')">Эмбиент</button>
+</div></div>
+<div class="vol-box nvol-box"><span>Громкость фона</span>
+<input type="range" id="noiseVol" class="rest-slider" min="0" max="100"
+value="50" oninput="updateNoiseVolume(this.value)">
+<span class="vol-val" id="noiseVolLabel">50%</span></div>
+<div class="box sig-box">
+<div class="box-hdr"><span>Звук сигнала</span>
+<button type="button" class="mini-btn" onclick="playSignal()">Проверить</button></div>
+<div class="chips">
+<button type="button" id="s_gong" class="chip active" onclick="selectSignal('gong')">Гонг</button>
+<button type="button" id="s_bowl" class="chip" onclick="selectSignal('bowl')">Чаша</button>
+<button type="button" id="s_chime" class="chip" onclick="selectSignal('chime')">Перезвон</button>
+<button type="button" id="s_pulse" class="chip" onclick="selectSignal('pulse')">Пульс</button>
+</div></div>
+<div class="vol-box svol-box"><span>Громкость сигнала</span>
+<input type="range" id="signalVol" min="0" max="100" value="80"
+oninput="updateSignalVolume(this.value)">
+<span class="vol-val" id="signalVolLabel">80%</span></div>
+<div class="settings-wrap">
+<div class="s-row"><span>Доля отдыха:</span><div class="s-grp">
+<button type="button" id="r6" onclick="setRatio(6)">1/6 (17%)</button>
+<button type="button" id="r5" class="active" onclick="setRatio(5)">1/5 (20%)</button>
+<button type="button" id="r4" onclick="setRatio(4)">1/4 (25%)</button></div></div>
+<div class="s-row"><span>Стоп-кран:</span><div class="s-grp">
+<button type="button" id="sk0" onclick="setStopKran(0)">Выкл</button>
+<button type="button" id="sk1800" onclick="setStopKran(1800)">30м</button>
+<button type="button" id="sk2700" class="warn-active" onclick="setStopKran(2700)">45м</button>
+<button type="button" id="sk3600" onclick="setStopKran(3600)">60м</button>
+<button type="button" id="sk5400" onclick="setStopKran(5400)">90м</button></div></div>
+</div>
+<div class="log" id="log"><div class="log-empty">
+<div>Завершённые циклы появятся здесь</div>
+<div class="log-tip">Удерживайте строку для удаления</div></div></div>
+</div>
 <script>
 const PREFS_KEY='flow_timer_prefs_v1',SESSION_KEY='flow_timer_session_v1',
 BG_BASE_GAIN={brown:.34,rain:.28,drone:.075},
@@ -5,12 +288,13 @@ NOISE_LABELS={none:'Без шума',brown:'Водопад',rain:'Дождь',dr
 STOPKRAN_OPTIONS=[0,1800,2700,3600,5400],RATIO_OPTIONS=[4,5,6],
 NOISE_TYPES=['none','brown','rain','drone'],
 SIGNAL_TYPES=['gong','bowl','chime','pulse'];
-const $=id=>document.getElementById(id),elCard=$('appCard'),
-elMode=$('modeLabel'),elHint=$('stopHint'),elDisplayWrap=$('displayWrap'),
-elDisplaySvg=$('displaySvg'),elDisplay=$('display'),elControls=$('controls'),
-elLog=$('log'),elNoiseStatus=$('noiseStatus'),elNoiseVol=$('noiseVol'),
-elNoiseVolLabel=$('noiseVolLabel'),elSignalVol=$('signalVol'),
-elSignalVolLabel=$('signalVolLabel');
+const byId=id=>document.getElementById(id),elCard=byId('appCard'),
+elMode=byId('modeLabel'),elHint=byId('stopHint'),
+elDisplayWrap=byId('displayWrap'),elDisplaySvg=byId('displaySvg'),
+elDisplay=byId('display'),elControls=byId('controls'),elLog=byId('log'),
+elNoiseStatus=byId('noiseStatus'),elNoiseVol=byId('noiseVol'),
+elNoiseVolLabel=byId('noiseVolLabel'),elSignalVol=byId('signalVol'),
+elSignalVolLabel=byId('signalVolLabel');
 var state='idle',ratio=5,stopKranSec=2700,lastStopKranMilestone=0,
 currentNoise='none',currentSignal='gong',maxNoiseVolume=.5,signalVolume=.8,
 elapsedMs=0,targetRestMs=0,workStartAt=0,restEndAt=0,lastRenderedSec=-1,
@@ -23,454 +307,768 @@ scheduledDeadlineMs=0,scheduledMilestone=0,tickInterval=null,
 restConfirmArmed=false,restConfirmTimer=null,logClearArmed=false,
 logClearTimer=null,armedRowIdx=-1,rowArmTimer=null,holdTimer=null,
 holdStartX=0,holdStartY=0,pendingResumeAudio=false;
-function triggerVibe(pat){try{if('vibrate'in navigator)navigator.vibrate(pat)}catch(e){}}
-function syncLayout(){const sysLand=window.matchMedia?
-window.matchMedia('(orientation: landscape)').matches:
-window.innerWidth>window.innerHeight;
-document.body.classList.toggle('is-landscape',sysLand)}
+function triggerVibe(pat){
+  try{if('vibrate'in navigator)navigator.vibrate(pat)}catch(e){}
+}
+function syncLayout(){
+  const sysLand=window.matchMedia?
+    window.matchMedia('(orientation: landscape)').matches:
+    window.innerWidth>window.innerHeight;
+  document.body.classList.toggle('is-landscape',sysLand);
+}
 window.addEventListener('resize',syncLayout);
 window.addEventListener('orientationchange',()=>setTimeout(syncLayout,100));
-function setDisplayText(t){elDisplay.textContent=t;const w=t.length>5;
-if(w!==isWideDigits){isWideDigits=w;
-elDisplaySvg.setAttribute('viewBox',w?'0 0 335 96':'0 0 278 96');
-elDisplay.setAttribute('x',w?'167.5':'139')}}
+function setDisplayText(t){
+  elDisplay.textContent=t;
+  const w=t.length>5;
+  if(w!==isWideDigits){
+    isWideDigits=w;
+    elDisplaySvg.setAttribute('viewBox',w?'0 0 335 96':'0 0 278 96');
+    elDisplay.setAttribute('x',w?'167.5':'139');
+  }
+}
 function startTicker(){if(!tickInterval)tickInterval=setInterval(tick,500)}
-function stopTicker(){if(tickInterval){clearInterval(tickInterval);tickInterval=null}}
-function resetRestConfirm(){clearTimeout(restConfirmTimer);restConfirmTimer=null;restConfirmArmed=false}
-function resetLogClearConfirm(){clearTimeout(logClearTimer);logClearTimer=null;logClearArmed=false}
+function stopTicker(){
+  if(tickInterval){clearInterval(tickInterval);tickInterval=null}
+}
+function resetRestConfirm(){
+  clearTimeout(restConfirmTimer);restConfirmTimer=null;restConfirmArmed=false;
+}
+function resetLogClearConfirm(){
+  clearTimeout(logClearTimer);logClearTimer=null;logClearArmed=false;
+}
 function clearHoldTimer(){clearTimeout(holdTimer);holdTimer=null}
-function resetArmedRow(){clearHoldTimer();clearTimeout(rowArmTimer);rowArmTimer=null;armedRowIdx=-1}
-function parseDurationSec(str){if(typeof str!=='string')return 0;
-const p=str.split(':').map(Number);
-return p.length===2&&!isNaN(p[0])&&!isNaN(p[1])?p[0]*60+p[1]:0}
-function formatSpan(sec){if(sec<=0)return'0 мин';
-const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);
-if(h>0)return h+' ч'+(m>0?' '+m+' мин':'');
-return m>0?m+' мин':sec+' сек'}
-function renderLog(){if(!sessions.length){resetLogClearConfirm();
-resetArmedRow();elLog.innerHTML='<div class="log-empty">'+
-'<div>Завершённые циклы появятся здесь</div>'+
-'<div class="log-tip">Удерживайте строку для удаления</div></div>';return}
-const totW=sessions.reduce((a,s)=>a+(typeof s.workSec==='number'?
-s.workSec:parseDurationSec(s.work)),0),
-totR=sessions.reduce((a,s)=>a+(typeof s.restSec==='number'?
-s.restSec:parseDurationSec(s.rest)),0),
-btn=logClearArmed?'<button type="button" class="mini-btn warn" onclick="clearSessions()">Точно?</button>':
-'<button type="button" class="mini-btn" onclick="clearSessions()">Очистить</button>';
-elLog.innerHTML='<div class="log-hdr"><div class="log-stats">'+
-'<span>Циклов: <span class="st-c">'+sessions.length+'</span></span>'+
-'<span>· Поток: <span class="st-w">'+formatSpan(totW)+'</span></span>'+
-'<span>· Отдых: <span class="st-r">'+formatSpan(totR)+'</span></span>'+
-'</div>'+btn+'</div><div class="log-list" onscroll="clearHoldTimer()">'+
-sessions.map((s,i)=>{const a=i===armedRowIdx,
-r=a?'<button type="button" class="mini-btn del" onclick="deleteSession('+i+')">Удалить</button>':
-'<span>Поток: '+s.work+' → Отдых: '+s.rest+'</span>';
-return'<div class="log-item'+(a?' armed':'')+'" onpointerdown="startRowHold('+
-i+',event)" onpointermove="moveRowHold(event)" onpointerup="clearHoldTimer()" '+
-'onpointercancel="clearHoldTimer()" oncontextmenu="return false">'+
-'<span>Цикл #'+(sessions.length-i)+'</span>'+r+'</div>'}).join('')+
-'<div class="log-tip">Удерживайте строку для удаления</div></div>'}
-function startRowHold(i,e){if(e.target.closest('button')||i===armedRowIdx)return;
-clearHoldTimer();holdStartX=e.clientX;holdStartY=e.clientY;
-holdTimer=setTimeout(()=>{holdTimer=null;resetLogClearConfirm();
-armedRowIdx=i;triggerVibe(45);renderLog();clearTimeout(rowArmTimer);
-rowArmTimer=setTimeout(()=>{if(armedRowIdx===i){armedRowIdx=-1;renderLog()}},3500)},550)}
-function moveRowHold(e){if(!holdTimer)return;
-if(Math.abs(e.clientX-holdStartX)>10||Math.abs(e.clientY-holdStartY)>10)clearHoldTimer()}
-function deleteSession(i){if(i<0||i>=sessions.length)return;
-resetArmedRow();sessions.splice(i,1);renderLog();saveSessionState()}
-function clearSessions(){if(!sessions.length)return;resetArmedRow();
-if(!logClearArmed){logClearArmed=true;renderLog();clearTimeout(logClearTimer);
-logClearTimer=setTimeout(()=>{logClearArmed=false;if(sessions.length)renderLog()},3000);return}
-resetLogClearConfirm();sessions=[];renderLog();saveSessionState()}
-function saveSessionState(){try{localStorage.setItem(SESSION_KEY,
-JSON.stringify({state,elapsedMs,targetRestMs,workStartAt,restEndAt,
-savedAt:Date.now(),lastStopKranMilestone,sessions}))}catch(e){}}
-function restoreSessionState(){try{const raw=localStorage.getItem(SESSION_KEY);
-if(!raw)return;const d=JSON.parse(raw);if(!d||typeof d!=='object')return;
-if(Array.isArray(d.sessions)){sessions=d.sessions.slice(0,50);renderLog()}
-const now=Date.now();if(d.state==='work'){
-workStartAt=Number(d.workStartAt)||(now-(Number(d.elapsedMs)||0)-
-Math.max(0,now-(Number(d.savedAt)||now)));
-elapsedMs=Math.max(0,now-workStartAt);state='work';lastRenderedSec=-1;
-const f=formatTime(elapsedMs);setDisplayText(f);if(stopKranSec>0){
-const m=Math.floor(elapsedMs/(stopKranSec*1000));lastStopKranMilestone=m;
-setOvertimeUI(m,m*stopKranSec)}else lastStopKranMilestone=Number(d.lastStopKranMilestone)||0;
-renderControls();startTicker();setWakeLock(true);pendingResumeAudio=true;
-saveSessionState();
-updateMediaSession('Поток: '+f,lastStopKranMilestone>0?
-'Стоп-кран: пора выдохнуть':'Темп 85%','playing')}
-else if(d.state==='paused'){elapsedMs=Number(d.elapsedMs)||0;state='paused';
-lastStopKranMilestone=Number(d.lastStopKranMilestone)||0;
-const f=formatTime(elapsedMs);setDisplayText(f);
-if(stopKranSec>0&&lastStopKranMilestone>0)
-setOvertimeUI(lastStopKranMilestone,lastStopKranMilestone*stopKranSec);
-renderControls();updateMediaSession('Пауза: '+f,'Flow Таймер','paused')}
-else if(d.state==='rest'){
-restEndAt=Number(d.restEndAt)||((Number(d.savedAt)||now)+(Number(d.targetRestMs)||0));
-const rem=restEndAt-now;if(rem>1000){targetRestMs=rem;state='rest';
-lastRenderedSec=-1;const rt=formatTime(targetRestMs);setDisplayText(rt);
-renderControls();startTicker();setWakeLock(true);pendingResumeAudio=true;
-saveSessionState();
-updateMediaSession('Отдых: '+rt,'Восстановление','playing')}
-else{state='idle';elapsedMs=0;targetRestMs=0;workStartAt=0;restEndAt=0;
-lastStopKranMilestone=0;setDisplayText('00:00');renderControls();
-saveSessionState();pendingResumeAudio=true}}}catch(e){}}
+function resetArmedRow(){
+  clearHoldTimer();clearTimeout(rowArmTimer);rowArmTimer=null;armedRowIdx=-1;
+}
+function parseDurationSec(str){
+  if(typeof str!=='string')return 0;
+  const p=str.split(':').map(Number);
+  return p.length===2&&!isNaN(p[0])&&!isNaN(p[1])?p[0]*60+p[1]:0;
+}
+function formatSpan(sec){
+  if(sec<=0)return'0 мин';
+  const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);
+  if(h>0)return h+' ч'+(m>0?' '+m+' мин':'');
+  return m>0?m+' мин':sec+' сек';
+}
+function renderLog(){
+  if(!sessions.length){
+    resetLogClearConfirm();resetArmedRow();
+    elLog.innerHTML='<div class="log-empty">'+
+      '<div>Завершённые циклы появятся здесь</div>'+
+      '<div class="log-tip">Удерживайте строку для удаления</div></div>';
+    return;
+  }
+  const totW=sessions.reduce((a,s)=>a+(typeof s.workSec==='number'?
+    s.workSec:parseDurationSec(s.work)),0);
+  const totR=sessions.reduce((a,s)=>a+(typeof s.restSec==='number'?
+    s.restSec:parseDurationSec(s.rest)),0);
+  const btn=logClearArmed?
+    '<button type="button" class="mini-btn warn" onclick="clearSessions()">Точно?</button>':
+    '<button type="button" class="mini-btn" onclick="clearSessions()">Очистить</button>';
+  elLog.innerHTML='<div class="log-hdr"><div class="log-stats">'+
+    '<span>Циклов: <span class="st-c">'+sessions.length+'</span></span>'+
+    '<span>· Поток: <span class="st-w">'+formatSpan(totW)+'</span></span>'+
+    '<span>· Отдых: <span class="st-r">'+formatSpan(totR)+'</span></span>'+
+    '</div>'+btn+'</div><div class="log-list" onscroll="clearHoldTimer()">'+
+    sessions.map((s,i)=>{
+      const a=i===armedRowIdx;
+      const r=a?
+        '<button type="button" class="mini-btn del" onclick="deleteSession('+i+')">Удалить</button>':
+        '<span>Поток: '+s.work+' → Отдых: '+s.rest+'</span>';
+      return'<div class="log-item'+(a?' armed':'')+'" onpointerdown="startRowHold('+
+        i+',event)" onpointermove="moveRowHold(event)" onpointerup="clearHoldTimer()" '+
+        'onpointercancel="clearHoldTimer()" oncontextmenu="return false">'+
+        '<span>Цикл #'+(sessions.length-i)+'</span>'+r+'</div>';
+    }).join('')+
+    '<div class="log-tip">Удерживайте строку для удаления</div></div>';
+}
+function startRowHold(i,e){
+  if(e.target.closest('button')||i===armedRowIdx)return;
+  clearHoldTimer();holdStartX=e.clientX;holdStartY=e.clientY;
+  holdTimer=setTimeout(()=>{
+    holdTimer=null;resetLogClearConfirm();armedRowIdx=i;
+    triggerVibe(45);renderLog();clearTimeout(rowArmTimer);
+    rowArmTimer=setTimeout(()=>{
+      if(armedRowIdx===i){armedRowIdx=-1;renderLog()}
+    },3500);
+  },550);
+}
+function moveRowHold(e){
+  if(!holdTimer)return;
+  if(Math.abs(e.clientX-holdStartX)>10||Math.abs(e.clientY-holdStartY)>10){
+    clearHoldTimer();
+  }
+}
+function deleteSession(i){
+  if(i<0||i>=sessions.length)return;
+  resetArmedRow();sessions.splice(i,1);renderLog();saveSessionState();
+}
+function clearSessions(){
+  if(!sessions.length)return;
+  resetArmedRow();
+  if(!logClearArmed){
+    logClearArmed=true;renderLog();clearTimeout(logClearTimer);
+    logClearTimer=setTimeout(()=>{
+      logClearArmed=false;if(sessions.length)renderLog();
+    },3000);
+    return;
+  }
+  resetLogClearConfirm();sessions=[];renderLog();saveSessionState();
+}
+function saveSessionState(){
+  try{
+    localStorage.setItem(SESSION_KEY,JSON.stringify({
+      state,elapsedMs,targetRestMs,workStartAt,restEndAt,
+      savedAt:Date.now(),lastStopKranMilestone,sessions
+    }));
+  }catch(e){}
+}
+function restoreSessionState(){
+  try{
+    const raw=localStorage.getItem(SESSION_KEY);
+    if(!raw)return;
+    const d=JSON.parse(raw);
+    if(!d||typeof d!=='object')return;
+    if(Array.isArray(d.sessions)){sessions=d.sessions.slice(0,50);renderLog()}
+    const now=Date.now();
+    if(d.state==='work'){
+      workStartAt=Number(d.workStartAt)||(now-(Number(d.elapsedMs)||0)-
+        Math.max(0,now-(Number(d.savedAt)||now)));
+      elapsedMs=Math.max(0,now-workStartAt);
+      state='work';lastRenderedSec=-1;
+      const f=formatTime(elapsedMs);setDisplayText(f);
+      if(stopKranSec>0){
+        const m=Math.floor(elapsedMs/(stopKranSec*1000));
+        lastStopKranMilestone=m;setOvertimeUI(m,m*stopKranSec);
+      }else{
+        lastStopKranMilestone=Number(d.lastStopKranMilestone)||0;
+      }
+      renderControls();startTicker();setWakeLock(true);
+      pendingResumeAudio=true;saveSessionState();
+      updateMediaSession('Поток: '+f,lastStopKranMilestone>0?
+        'Стоп-кран: пора выдохнуть':'Темп 85%','playing');
+    }else if(d.state==='paused'){
+      elapsedMs=Number(d.elapsedMs)||0;state='paused';
+      lastStopKranMilestone=Number(d.lastStopKranMilestone)||0;
+      const f=formatTime(elapsedMs);setDisplayText(f);
+      if(stopKranSec>0&&lastStopKranMilestone>0){
+        setOvertimeUI(lastStopKranMilestone,lastStopKranMilestone*stopKranSec);
+      }
+      renderControls();updateMediaSession('Пауза: '+f,'Flow Таймер','paused');
+    }else if(d.state==='rest'){
+      restEndAt=Number(d.restEndAt)||
+        ((Number(d.savedAt)||now)+(Number(d.targetRestMs)||0));
+      const rem=restEndAt-now;
+      if(rem>1000){
+        targetRestMs=rem;state='rest';lastRenderedSec=-1;
+        const rt=formatTime(targetRestMs);setDisplayText(rt);
+        renderControls();startTicker();setWakeLock(true);
+        pendingResumeAudio=true;saveSessionState();
+        updateMediaSession('Отдых: '+rt,'Восстановление','playing');
+      }else{
+        state='idle';elapsedMs=0;targetRestMs=0;workStartAt=0;restEndAt=0;
+        lastStopKranMilestone=0;setDisplayText('00:00');renderControls();
+        saveSessionState();pendingResumeAudio=true;
+      }
+    }
+  }catch(e){}
+}
 function unlockRestoredAudio(){
   if(pendingResumeAudio){
-    pendingResumeAudio=false;
-    wakeAudio();
+    pendingResumeAudio=false;wakeAudio();
     if(state==='work'){
       elapsedMs=Math.max(0,Date.now()-workStartAt);
-      startBackgroundSound(currentNoise,.6);
-      scheduleNextStopKranSignal();
+      startBackgroundSound(currentNoise,.6);scheduleNextStopKranSignal();
     }else if(state==='rest'){
       targetRestMs=Math.max(0,restEndAt-Date.now());
       if(targetRestMs>150)playSignal(targetRestMs/1000,true);
     }else if(state==='idle'){
-      playSignal();
-      triggerVibe([260,120,260,120,380]);
+      playSignal();triggerVibe([260,120,260,120,380]);
     }
   }
   if(window.FlowMedia&&typeof window.FlowMedia.resumeAfterReload==='function'){
     window.FlowMedia.resumeAfterReload();
   }
 }
-function renderSliderTrack(el,pct,c){el.style.setProperty('--track-bg',
-'linear-gradient(to right,'+c+' 0%,'+c+' '+pct+'%,rgba(255,255,255,.35) '+
-pct+'%,rgba(255,255,255,.35) 100%)')}
-function loadPrefs(){try{const p=JSON.parse(localStorage.getItem(PREFS_KEY)||'null');
-if(p){if(typeof p.noiseVol==='number'){
-maxNoiseVolume=Math.max(0,Math.min(1,p.noiseVol));
-const pct=Math.round(maxNoiseVolume*100);elNoiseVol.value=pct;
-elNoiseVolLabel.textContent=pct+'%'}if(typeof p.signalVol==='number'){
-signalVolume=Math.max(0,Math.min(1,p.signalVol));
-const pct=Math.round(signalVolume*100);elSignalVol.value=pct;
-elSignalVolLabel.textContent=pct+'%'}if(p.noise&&NOISE_LABELS[p.noise])
-selectNoise(p.noise,true);if(p.signal&&SIGNAL_TYPES.includes(p.signal)){
-currentSignal=p.signal;SIGNAL_TYPES.forEach(t=>
-$('s_'+t).classList.toggle('active',t===currentSignal))}
-if(RATIO_OPTIONS.includes(p.ratio))setRatio(p.ratio,true);
-if(typeof p.stopKranSec==='number'&&STOPKRAN_OPTIONS.includes(p.stopKranSec))
-setStopKran(p.stopKranSec,true)}}catch(e){}syncLayout();
-renderSliderTrack(elNoiseVol,Math.round(maxNoiseVolume*100),'rgba(104,184,142,.85)');
-renderSliderTrack(elSignalVol,Math.round(signalVolume*100),'rgba(91,155,213,.85)');
-restoreSessionState()}
-function savePrefs(){try{localStorage.setItem(PREFS_KEY,JSON.stringify({
-noise:currentNoise,signal:currentSignal,noiseVol:maxNoiseVolume,
-signalVol:signalVolume,ratio,stopKranSec}))}catch(e){}}
-async function setWakeLock(a){try{if(a&&'wakeLock'in navigator&&!wakeLock){
-wakeLock=await navigator.wakeLock.request('screen');
-wakeLock.addEventListener('release',()=>wakeLock=null)}
-else if(!a&&wakeLock){wakeLock.release();wakeLock=null}}catch(e){}}
-function onWakeScreen(){if(state==='work'||state==='rest'){
-lastRenderedSec=-1;setWakeLock(true);wakeAudio();
-if(activeBg)scheduleWaveEnvelope(activeBg);tick()}}
+document.addEventListener('pointerdown',unlockRestoredAudio,{passive:true});
+document.addEventListener('keydown',unlockRestoredAudio,{passive:true});
+function renderSliderTrack(el,pct,c){
+  el.style.setProperty('--track-bg',
+    'linear-gradient(to right,'+c+' 0%,'+c+' '+pct+
+    '%,rgba(255,255,255,.35) '+pct+'%,rgba(255,255,255,.35) 100%)');
+}
+function loadPrefs(){
+  try{
+    const p=JSON.parse(localStorage.getItem(PREFS_KEY)||'null');
+    if(p){
+      if(typeof p.noiseVol==='number'){
+        maxNoiseVolume=Math.max(0,Math.min(1,p.noiseVol));
+        const pct=Math.round(maxNoiseVolume*100);
+        elNoiseVol.value=pct;elNoiseVolLabel.textContent=pct+'%';
+      }
+      if(typeof p.signalVol==='number'){
+        signalVolume=Math.max(0,Math.min(1,p.signalVol));
+        const pct=Math.round(signalVolume*100);
+        elSignalVol.value=pct;elSignalVolLabel.textContent=pct+'%';
+      }
+      if(p.noise&&NOISE_LABELS[p.noise])selectNoise(p.noise,true);
+      if(p.signal&&SIGNAL_TYPES.includes(p.signal)){
+        currentSignal=p.signal;
+        SIGNAL_TYPES.forEach(t=>
+          byId('s_'+t).classList.toggle('active',t===currentSignal));
+      }
+      if(RATIO_OPTIONS.includes(p.ratio))setRatio(p.ratio,true);
+      if(typeof p.stopKranSec==='number'&&
+        STOPKRAN_OPTIONS.includes(p.stopKranSec)){
+        setStopKran(p.stopKranSec,true);
+      }
+    }
+  }catch(e){}
+  syncLayout();
+  renderSliderTrack(elNoiseVol,Math.round(maxNoiseVolume*100),
+    'rgba(104,184,142,.85)');
+  renderSliderTrack(elSignalVol,Math.round(signalVolume*100),
+    'rgba(91,155,213,.85)');
+  restoreSessionState();
+}
+function savePrefs(){
+  try{
+    localStorage.setItem(PREFS_KEY,JSON.stringify({
+      noise:currentNoise,signal:currentSignal,noiseVol:maxNoiseVolume,
+      signalVol:signalVolume,ratio,stopKranSec
+    }));
+  }catch(e){}
+}
+async function setWakeLock(a){
+  try{
+    if(a&&'wakeLock'in navigator&&!wakeLock){
+      wakeLock=await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release',()=>wakeLock=null);
+    }else if(!a&&wakeLock){
+      wakeLock.release();wakeLock=null;
+    }
+  }catch(e){}
+}
+function onWakeScreen(){
+  if(state==='work'||state==='rest'){
+    lastRenderedSec=-1;setWakeLock(true);wakeAudio();
+    if(activeBg)scheduleWaveEnvelope(activeBg);
+    tick();
+  }
+}
 document.addEventListener('visibilitychange',()=>{
-const h=document.visibilityState!=='visible';
-document.body.classList.toggle('paused-anim',h);
-if(h){if(state==='work'||state==='rest')saveSessionState()}
-else onWakeScreen()});
+  const h=document.visibilityState!=='visible';
+  document.body.classList.toggle('paused-anim',h);
+  if(h){if(state==='work'||state==='rest')saveSessionState()}
+  else onWakeScreen();
+});
 window.addEventListener('focus',onWakeScreen);
 window.addEventListener('pageshow',onWakeScreen);
 window.addEventListener('pagehide',()=>{
-if(state==='work'||state==='rest')saveSessionState();stopTicker();
-resetRestConfirm();resetLogClearConfirm();resetArmedRow();
-clearScheduledSignal();clearManualSignal();stopBackgroundSound(.05)});
-function wakeAudio(){clearTimeout(audioSleepTimer);if(!audioCtx){
-const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-audioCtx=new C();bgBusNode=audioCtx.createGain();
-bgBusNode.gain.setValueAtTime(.85,audioCtx.currentTime);
-bgBusNode.connect(audioCtx.destination);
-signalLimiterNode=audioCtx.createDynamicsCompressor();
-signalLimiterNode.threshold.setValueAtTime(-6,audioCtx.currentTime);
-signalLimiterNode.knee.setValueAtTime(3,audioCtx.currentTime);
-signalLimiterNode.ratio.setValueAtTime(20,audioCtx.currentTime);
-signalLimiterNode.attack.setValueAtTime(.002,audioCtx.currentTime);
-signalLimiterNode.release.setValueAtTime(.12,audioCtx.currentTime);
-signalBusNode=audioCtx.createGain();
-signalBusNode.gain.setValueAtTime(2.6,audioCtx.currentTime);
-signalBusNode.connect(signalLimiterNode);
-signalLimiterNode.connect(audioCtx.destination)}
-if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{})}
-function scheduleAudioSleep(d=1500){clearTimeout(audioSleepTimer);
-audioSleepTimer=setTimeout(()=>{if(state==='idle'&&!activeBg&&
-!closingSessions.size&&!manualSignalNodes.length&&!scheduledSignalNodes.length&&
-audioCtx&&audioCtx.state==='running')audioCtx.suspend().catch(()=>{})},d)}
-function ensureNoiseWorklet(){if(workletLoaded)return Promise.resolve(true);
-if(workletLoadPromise)return workletLoadPromise;
-if(!audioCtx||!audioCtx.audioWorklet)return Promise.resolve(false);
-const code='class FlowNoiseProcessor extends AudioWorkletProcessor{'+
-'constructor(o){super();this.mode=(o.processorOptions&&o.processorOptions.mode)||"brown";'+
-'this.last=0;this.b0=this.b1=this.b2=this.b3=this.b4=this.b5=this.b6=0;'+
-'this.alive=true;this.port.onmessage=e=>{if(e.data==="stop")this.alive=false}}'+
-'process(i,o){if(!this.alive)return false;const out=o[0][0];if(!out)return true;'+
-'if(this.mode==="brown"){for(let k=0;k<out.length;k++){const w=Math.random()*2-1;'+
-'this.last=(this.last+.035*w)/1.035;out[k]=this.last*2.4+w*.025}}'+
-'else{for(let k=0;k<out.length;k++){const w=Math.random()*2-1;'+
-'this.b0=.99886*this.b0+w*.0555179;this.b1=.99332*this.b1+w*.0750759;'+
-'this.b2=.969*this.b2+w*.153852;this.b3=.8665*this.b3+w*.3104856;'+
-'this.b4=.55*this.b4+w*.5329522;this.b5=-.7616*this.b5-w*.016898;'+
-'out[k]=(this.b0+this.b1+this.b2+this.b3+this.b4+this.b5+this.b6+w*.5362)*.07;'+
-'this.b6=w*.115926}}return true}}'+
-'registerProcessor("flow-noise-processor",FlowNoiseProcessor);';
-const u=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
-workletLoadPromise=audioCtx.audioWorklet.addModule(u).then(()=>{
-URL.revokeObjectURL(u);workletLoaded=true;return true}).catch(()=>{
-URL.revokeObjectURL(u);workletLoadPromise=null;return false});
-return workletLoadPromise}
+  if(state==='work'||state==='rest')saveSessionState();
+  stopTicker();resetRestConfirm();resetLogClearConfirm();resetArmedRow();
+  clearScheduledSignal();clearManualSignal();stopBackgroundSound(.05);
+});
+function wakeAudio(){
+  clearTimeout(audioSleepTimer);
+  if(!audioCtx){
+    const C=window.AudioContext||window.webkitAudioContext;
+    if(!C)return;
+    audioCtx=new C();
+    bgBusNode=audioCtx.createGain();
+    bgBusNode.gain.setValueAtTime(.85,audioCtx.currentTime);
+    bgBusNode.connect(audioCtx.destination);
+    signalLimiterNode=audioCtx.createDynamicsCompressor();
+    signalLimiterNode.threshold.setValueAtTime(-6,audioCtx.currentTime);
+    signalLimiterNode.knee.setValueAtTime(3,audioCtx.currentTime);
+    signalLimiterNode.ratio.setValueAtTime(20,audioCtx.currentTime);
+    signalLimiterNode.attack.setValueAtTime(.002,audioCtx.currentTime);
+    signalLimiterNode.release.setValueAtTime(.12,audioCtx.currentTime);
+    signalBusNode=audioCtx.createGain();
+    signalBusNode.gain.setValueAtTime(2.6,audioCtx.currentTime);
+    signalBusNode.connect(signalLimiterNode);
+    signalLimiterNode.connect(audioCtx.destination);
+  }
+  if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+}
+function scheduleAudioSleep(d=1500){
+  clearTimeout(audioSleepTimer);
+  audioSleepTimer=setTimeout(()=>{
+    if(state==='idle'&&!activeBg&&!closingSessions.size&&
+      !manualSignalNodes.length&&!scheduledSignalNodes.length&&
+      audioCtx&&audioCtx.state==='running'){
+      audioCtx.suspend().catch(()=>{});
+    }
+  },d);
+}
+function ensureNoiseWorklet(){
+  if(workletLoaded)return Promise.resolve(true);
+  if(workletLoadPromise)return workletLoadPromise;
+  if(!audioCtx||!audioCtx.audioWorklet)return Promise.resolve(false);
+  const code='class FlowNoiseProcessor extends AudioWorkletProcessor{'+
+    'constructor(o){super();this.mode=(o.processorOptions&&o.processorOptions.mode)||"brown";'+
+    'this.last=0;this.b0=this.b1=this.b2=this.b3=this.b4=this.b5=this.b6=0;'+
+    'this.alive=true;this.port.onmessage=e=>{if(e.data==="stop")this.alive=false}}'+
+    'process(i,o){if(!this.alive)return false;const out=o[0][0];if(!out)return true;'+
+    'if(this.mode==="brown"){for(let k=0;k<out.length;k++){const w=Math.random()*2-1;'+
+    'this.last=(this.last+.035*w)/1.035;out[k]=this.last*2.4+w*.025}}'+
+    'else{for(let k=0;k<out.length;k++){const w=Math.random()*2-1;'+
+    'this.b0=.99886*this.b0+w*.0555179;this.b1=.99332*this.b1+w*.0750759;'+
+    'this.b2=.969*this.b2+w*.153852;this.b3=.8665*this.b3+w*.3104856;'+
+    'this.b4=.55*this.b4+w*.5329522;this.b5=-.7616*this.b5-w*.016898;'+
+    'out[k]=(this.b0+this.b1+this.b2+this.b3+this.b4+this.b5+this.b6+w*.5362)*.07;'+
+    'this.b6=w*.115926}}return true}}'+
+    'registerProcessor("flow-noise-processor",FlowNoiseProcessor);';
+  const u=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+  workletLoadPromise=audioCtx.audioWorklet.addModule(u).then(()=>{
+    URL.revokeObjectURL(u);workletLoaded=true;return true;
+  }).catch(()=>{
+    URL.revokeObjectURL(u);workletLoadPromise=null;return false;
+  });
+  return workletLoadPromise;
+}
 function createFallbackStreamNode(type){
-const p=audioCtx.createScriptProcessor(4096,0,1);
-if(type==='brown'){let l=0;p.onaudioprocess=e=>{
-const o=e.outputBuffer.getChannelData(0);for(let i=0;i<o.length;i++){
-const w=Math.random()*2-1;l=(l+.035*w)/1.035;o[i]=l*2.4+w*.025}}}
-else{let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;p.onaudioprocess=e=>{
-const o=e.outputBuffer.getChannelData(0);for(let i=0;i<o.length;i++){
-const w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;
-b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;
-b5=-.7616*b5-w*.016898;o[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.07;
-b6=w*.115926}}}return p}
-function updateNoiseVolume(v){const pct=parseInt(v,10)||0;
-maxNoiseVolume=pct/100;elNoiseVolLabel.textContent=pct+'%';
-renderSliderTrack(elNoiseVol,pct,'rgba(104,184,142,.85)');savePrefs();
-if(activeBg&&activeBg.userGain&&audioCtx)activeBg.userGain.gain.setTargetAtTime(
-Math.max(.00001,(BG_BASE_GAIN[activeBg.type]||0)*maxNoiseVolume),
-audioCtx.currentTime,.04)}
-function updateSignalVolume(v){const pct=parseInt(v,10)||0;
-signalVolume=pct/100;elSignalVolLabel.textContent=pct+'%';
-renderSliderTrack(elSignalVol,pct,'rgba(91,155,213,.85)');savePrefs();
-reschedulePendingSignal()}
-function nextWaveLevel(cur,step=.35){let n=Math.random();
-if(Math.abs(n-cur)<step)n=cur>=.5?Math.random()*Math.max(0,cur-step):
-Math.min(1,cur+step)+Math.random()*(1-Math.min(1,cur+step));return n}
+  const p=audioCtx.createScriptProcessor(4096,0,1);
+  if(type==='brown'){
+    let l=0;
+    p.onaudioprocess=e=>{
+      const o=e.outputBuffer.getChannelData(0);
+      for(let i=0;i<o.length;i++){
+        const w=Math.random()*2-1;
+        l=(l+.035*w)/1.035;o[i]=l*2.4+w*.025;
+      }
+    };
+  }else{
+    let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+    p.onaudioprocess=e=>{
+      const o=e.outputBuffer.getChannelData(0);
+      for(let i=0;i<o.length;i++){
+        const w=Math.random()*2-1;
+        b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;
+        b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;
+        b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;
+        o[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.07;b6=w*.115926;
+      }
+    };
+  }
+  return p;
+}
+function updateNoiseVolume(v){
+  const pct=parseInt(v,10)||0;
+  maxNoiseVolume=pct/100;elNoiseVolLabel.textContent=pct+'%';
+  renderSliderTrack(elNoiseVol,pct,'rgba(104,184,142,.85)');savePrefs();
+  if(activeBg&&activeBg.userGain&&audioCtx){
+    activeBg.userGain.gain.setTargetAtTime(
+      Math.max(.00001,(BG_BASE_GAIN[activeBg.type]||0)*maxNoiseVolume),
+      audioCtx.currentTime,.04);
+  }
+}
+function updateSignalVolume(v){
+  const pct=parseInt(v,10)||0;
+  signalVolume=pct/100;elSignalVolLabel.textContent=pct+'%';
+  renderSliderTrack(elSignalVol,pct,'rgba(91,155,213,.85)');savePrefs();
+  reschedulePendingSignal();
+}
+function nextWaveLevel(cur,step=.35){
+  let n=Math.random();
+  if(Math.abs(n-cur)<step){
+    n=cur>=.5?Math.random()*Math.max(0,cur-step):
+      Math.min(1,cur+step)+Math.random()*(1-Math.min(1,cur+step));
+  }
+  return n;
+}
 function scheduleWaveEnvelope(s){
-if(!s||s.stopping||!audioCtx||!s.waveGain)return;
-const now=audioCtx.currentTime;
-if(s.waveEndTime&&s.waveEndTime-now>900)return;
-const g=s.waveGain.gain;let t,cur;
-if(s.waveEndTime&&s.waveEndTime>now){t=s.waveEndTime;cur=s.waveLastLevel}
-else{g.cancelScheduledValues(now);t=now;cur=s.waveLastLevel}
-const horizon=now+2700;while(t<horizon){const dur=15+Math.random()*75,
-nxt=nextWaveLevel(cur,.35),steps=Math.max(8,Math.ceil(dur*2)),
-curve=new Float32Array(steps+1);for(let i=0;i<=steps;i++){
-const u=i/steps,ease=.5-.5*Math.cos(Math.PI*u),lv=cur+(nxt-cur)*ease;
-curve[i]=Math.max(.00001,lv*lv)}g.setValueCurveAtTime(curve,t,dur);
-t+=dur;cur=nxt}s.waveEndTime=t;s.waveLastLevel=cur}
-function destroyBgSession(s){clearTimeout(s.stopTimer);closingSessions.delete(s);
-if(s.streamNode){try{s.streamNode.port.postMessage('stop')}catch(e){}
-try{s.streamNode.onaudioprocess=null}catch(e){}
-try{s.streamNode.disconnect()}catch(e){}}s.nodes.forEach(n=>{
-try{n.stop()}catch(e){}try{n.disconnect()}catch(e){}});
-[s.waveGain,s.userGain,s.fadeGain].forEach(g=>{
-if(g)try{g.disconnect()}catch(e){}});scheduleAudioSleep(1500)}
-function stopBackgroundSound(f=.45){clearTimeout(previewTimer);
-previewTimer=null;closingSessions.forEach(destroyBgSession);
-if(!activeBg){scheduleAudioSleep(1500);return}const s=activeBg;
-activeBg=null;s.stopping=true;closingSessions.add(s);
-if(audioCtx&&s.fadeGain){const now=audioCtx.currentTime,d=Math.max(.12,f);
-s.fadeGain.gain.cancelScheduledValues(now);
-s.fadeGain.gain.setValueAtTime(s.fadeGain.gain.value,now);
-s.fadeGain.gain.linearRampToValueAtTime(.00001,now+d);
-s.stopTimer=setTimeout(()=>destroyBgSession(s),(d+.05)*1000)}
-else destroyBgSession(s)}
-async function startBackgroundSound(type,f=.6){stopBackgroundSound(.25);
-if(type==='none'){scheduleAudioSleep(1500);return}wakeAudio();if(!audioCtx)return;
-const now=audioCtx.currentTime,base=BG_BASE_GAIN[type]||0,
-wg=audioCtx.createGain(),ug=audioCtx.createGain(),fg=audioCtx.createGain(),
-iw=.8+Math.random()*.2;wg.gain.setValueAtTime(iw*iw,now);
-ug.gain.setValueAtTime(Math.max(.00001,base*maxNoiseVolume),now);
-fg.gain.setValueAtTime(.00001,now);
-fg.gain.linearRampToValueAtTime(1,now+Math.max(.2,f));
-wg.connect(ug);ug.connect(fg);fg.connect(bgBusNode);
-const s={type,waveGain:wg,userGain:ug,fadeGain:fg,streamNode:null,
-nodes:[],stopping:false,waveEndTime:0,waveLastLevel:iw,stopTimer:null};
-activeBg=s;scheduleWaveEnvelope(s);if(type==='brown'||type==='rain'){
-const ok=await ensureNoiseWorklet();
-if(activeBg!==s||s.stopping){destroyBgSession(s);return}
-const sn=ok?new AudioWorkletNode(audioCtx,'flow-noise-processor',
-{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
-processorOptions:{mode:type}}):createFallbackStreamNode(type);
-const hp=audioCtx.createBiquadFilter(),lp=audioCtx.createBiquadFilter();
-hp.type='highpass';hp.frequency.setValueAtTime(type==='rain'?260:140,
-audioCtx.currentTime);lp.type='lowpass';
-lp.frequency.setValueAtTime(type==='rain'?2400:950,audioCtx.currentTime);
-sn.connect(hp);hp.connect(lp);lp.connect(wg);s.streamNode=sn;
-s.nodes.push(hp,lp)}else if(type==='drone'){[261.63,392,523.25].forEach(fr=>{
-const o=audioCtx.createOscillator();o.type='sine';
-o.frequency.setValueAtTime(fr,now);o.connect(wg);o.start(now);s.nodes.push(o)})}}
-function selectNoise(type,silent=false){currentNoise=type;
-elNoiseStatus.textContent=NOISE_LABELS[type];
-NOISE_TYPES.forEach(t=>$('n_'+t).classList.toggle('rest-active',t===type));
-if(silent)return;savePrefs();if(state==='work')startBackgroundSound(type,.5);
-else if(type!=='none'){startBackgroundSound(type,.4);
-previewTimer=setTimeout(()=>{if(state!=='work')stopBackgroundSound(.45)},2500)}
-else stopBackgroundSound(.35)}
-function selectSignal(type){currentSignal=type;
-SIGNAL_TYPES.forEach(t=>$('s_'+t).classList.toggle('active',t===type));
-savePrefs();playSignal();reschedulePendingSignal()}
-function stopSignalNodeList(list){list.forEach(({osc,gain})=>{
-try{osc.onended=null}catch(e){}try{if(audioCtx){
-const now=audioCtx.currentTime;gain.gain.cancelScheduledValues(now);
-gain.gain.setValueAtTime(Math.max(.00001,gain.gain.value),now);
-gain.gain.linearRampToValueAtTime(.000001,now+.03);osc.stop(now+.04)}
-else osc.stop()}catch(e){}setTimeout(()=>{try{osc.disconnect()}catch(e){}
-try{gain.disconnect()}catch(e){}},60)})}
-function clearManualSignal(){if(manualSignalNodes.length){
-stopSignalNodeList(manualSignalNodes);manualSignalNodes=[]}}
-function clearScheduledSignal(){if(scheduledSignalNodes.length){
-stopSignalNodeList(scheduledSignalNodes);scheduledSignalNodes=[]}
-scheduledDeadlineMs=0;scheduledMilestone=0}
+  if(!s||s.stopping||!audioCtx||!s.waveGain)return;
+  const now=audioCtx.currentTime;
+  if(s.waveEndTime&&s.waveEndTime-now>900)return;
+  const g=s.waveGain.gain;let t,cur;
+  if(s.waveEndTime&&s.waveEndTime>now){t=s.waveEndTime;cur=s.waveLastLevel}
+  else{g.cancelScheduledValues(now);t=now;cur=s.waveLastLevel}
+  const horizon=now+2700;
+  while(t<horizon){
+    const dur=15+Math.random()*75,nxt=nextWaveLevel(cur,.35);
+    const steps=Math.max(8,Math.ceil(dur*2));
+    const curve=new Float32Array(steps+1);
+    for(let i=0;i<=steps;i++){
+      const u=i/steps,ease=.5-.5*Math.cos(Math.PI*u),lv=cur+(nxt-cur)*ease;
+      curve[i]=Math.max(.00001,lv*lv);
+    }
+    g.setValueCurveAtTime(curve,t,dur);t+=dur;cur=nxt;
+  }
+  s.waveEndTime=t;s.waveLastLevel=cur;
+}
+function destroyBgSession(s){
+  clearTimeout(s.stopTimer);closingSessions.delete(s);
+  if(s.streamNode){
+    try{s.streamNode.port.postMessage('stop')}catch(e){}
+    try{s.streamNode.onaudioprocess=null}catch(e){}
+    try{s.streamNode.disconnect()}catch(e){}
+  }
+  s.nodes.forEach(n=>{
+    try{n.stop()}catch(e){}try{n.disconnect()}catch(e){}
+  });
+  [s.waveGain,s.userGain,s.fadeGain].forEach(g=>{
+    if(g)try{g.disconnect()}catch(e){}
+  });
+  scheduleAudioSleep(1500);
+}
+function stopBackgroundSound(f=.45){
+  clearTimeout(previewTimer);previewTimer=null;
+  closingSessions.forEach(destroyBgSession);
+  if(!activeBg){scheduleAudioSleep(1500);return}
+  const s=activeBg;activeBg=null;s.stopping=true;closingSessions.add(s);
+  if(audioCtx&&s.fadeGain){
+    const now=audioCtx.currentTime,d=Math.max(.12,f);
+    s.fadeGain.gain.cancelScheduledValues(now);
+    s.fadeGain.gain.setValueAtTime(s.fadeGain.gain.value,now);
+    s.fadeGain.gain.linearRampToValueAtTime(.00001,now+d);
+    s.stopTimer=setTimeout(()=>destroyBgSession(s),(d+.05)*1000);
+  }else{
+    destroyBgSession(s);
+  }
+}
+async function startBackgroundSound(type,f=.6){
+  stopBackgroundSound(.25);
+  if(type==='none'){scheduleAudioSleep(1500);return}
+  wakeAudio();if(!audioCtx)return;
+  const now=audioCtx.currentTime,base=BG_BASE_GAIN[type]||0;
+  const wg=audioCtx.createGain(),ug=audioCtx.createGain();
+  const fg=audioCtx.createGain(),iw=.8+Math.random()*.2;
+  wg.gain.setValueAtTime(iw*iw,now);
+  ug.gain.setValueAtTime(Math.max(.00001,base*maxNoiseVolume),now);
+  fg.gain.setValueAtTime(.00001,now);
+  fg.gain.linearRampToValueAtTime(1,now+Math.max(.2,f));
+  wg.connect(ug);ug.connect(fg);fg.connect(bgBusNode);
+  const s={type,waveGain:wg,userGain:ug,fadeGain:fg,streamNode:null,
+    nodes:[],stopping:false,waveEndTime:0,waveLastLevel:iw,stopTimer:null};
+  activeBg=s;scheduleWaveEnvelope(s);
+  if(type==='brown'||type==='rain'){
+    const ok=await ensureNoiseWorklet();
+    if(activeBg!==s||s.stopping){destroyBgSession(s);return}
+    const sn=ok?new AudioWorkletNode(audioCtx,'flow-noise-processor',{
+      numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1],
+      processorOptions:{mode:type}
+    }):createFallbackStreamNode(type);
+    const hp=audioCtx.createBiquadFilter(),lp=audioCtx.createBiquadFilter();
+    hp.type='highpass';
+    hp.frequency.setValueAtTime(type==='rain'?260:140,audioCtx.currentTime);
+    lp.type='lowpass';
+    lp.frequency.setValueAtTime(type==='rain'?2400:950,audioCtx.currentTime);
+    sn.connect(hp);hp.connect(lp);lp.connect(wg);
+    s.streamNode=sn;s.nodes.push(hp,lp);
+  }else if(type==='drone'){
+    [261.63,392,523.25].forEach(fr=>{
+      const o=audioCtx.createOscillator();o.type='sine';
+      o.frequency.setValueAtTime(fr,now);o.connect(wg);o.start(now);
+      s.nodes.push(o);
+    });
+  }
+}
+function selectNoise(type,silent=false){
+  currentNoise=type;elNoiseStatus.textContent=NOISE_LABELS[type];
+  NOISE_TYPES.forEach(t=>
+    byId('n_'+t).classList.toggle('rest-active',t===type));
+  if(silent)return;
+  savePrefs();
+  if(state==='work'){
+    startBackgroundSound(type,.5);
+  }else if(type!=='none'){
+    startBackgroundSound(type,.4);
+    previewTimer=setTimeout(()=>{
+      if(state!=='work')stopBackgroundSound(.45);
+    },2500);
+  }else{
+    stopBackgroundSound(.35);
+  }
+}
+function selectSignal(type){
+  currentSignal=type;
+  SIGNAL_TYPES.forEach(t=>
+    byId('s_'+t).classList.toggle('active',t===type));
+  savePrefs();playSignal();reschedulePendingSignal();
+}
+function stopSignalNodeList(list){
+  list.forEach(({osc,gain})=>{
+    try{osc.onended=null}catch(e){}
+    try{
+      if(audioCtx){
+        const now=audioCtx.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(.00001,gain.gain.value),now);
+        gain.gain.linearRampToValueAtTime(.000001,now+.03);
+        osc.stop(now+.04);
+      }else{
+        osc.stop();
+      }
+    }catch(e){}
+    setTimeout(()=>{
+      try{osc.disconnect()}catch(e){}try{gain.disconnect()}catch(e){}
+    },60);
+  });
+}
+function clearManualSignal(){
+  if(manualSignalNodes.length){
+    stopSignalNodeList(manualSignalNodes);manualSignalNodes=[];
+  }
+}
+function clearScheduledSignal(){
+  if(scheduledSignalNodes.length){
+    stopSignalNodeList(scheduledSignalNodes);scheduledSignalNodes=[];
+  }
+  scheduledDeadlineMs=0;scheduledMilestone=0;
+}
 function playSignal(delaySec=0,sched=false){
-if(!sched&&previewTimer&&state!=='work')stopBackgroundSound(.2);
-sched?clearScheduledSignal():clearManualSignal();if(signalVolume<=0)return;
-wakeAudio();if(!audioCtx)return;
-const bt=audioCtx.currentTime+Math.max(0,delaySec),
-sc=signalVolume*signalVolume,cr=[];
-const trig=(fr,tp,off,amp,att,dur)=>{
-const o=audioCtx.createOscillator(),g=audioCtx.createGain(),
-t=bt+off,a=Math.max(.05,att),re=t+dur;o.type=tp;
-o.frequency.setValueAtTime(fr,t);g.gain.setValueAtTime(.00001,t);
-g.gain.linearRampToValueAtTime(Math.max(.0001,amp*sc),t+a);
-g.gain.exponentialRampToValueAtTime(.0001,re);
-g.gain.linearRampToValueAtTime(.000001,re+.04);
-o.connect(g);g.connect(signalBusNode);const en={osc:o,gain:g};cr.push(en);
-o.onended=()=>{if(sched)scheduledSignalNodes=scheduledSignalNodes.filter(x=>x!==en);
-else manualSignalNodes=manualSignalNodes.filter(x=>x!==en);
-try{o.disconnect()}catch(e){}try{g.disconnect()}catch(e){}
-if(state==='idle'&&!manualSignalNodes.length&&!scheduledSignalNodes.length&&
-!activeBg)scheduleAudioSleep(1500)};o.start(t);o.stop(re+.06)};
-if(currentSignal==='gong')[220,277.18,329.63,440].forEach((f,i)=>
-trig(f,'sine',i*.14,.24,.08,2.8));
-else if(currentSignal==='bowl')[[174,.42,5],[175.4,.28,4.8],
-[478.5,.18,3.4],[922,.08,2]].forEach(([f,a,d])=>trig(f,'sine',0,a,.18,d));
-else if(currentSignal==='chime')[659.25,783.99,987.77,1318.5].forEach((f,i)=>
-trig(f,'sine',i*.2,.28,.05,1.6));
-else if(currentSignal==='pulse')[0,.36,.72].forEach(o=>
-trig(440,'sine',o,.38,.05,.32));
-if(sched){scheduledSignalNodes=cr;
-scheduledDeadlineMs=Date.now()+Math.max(0,delaySec)*1000}
-else manualSignalNodes=cr}
-function scheduleNextStopKranSignal(){clearScheduledSignal();
-if(state!=='work'||stopKranSec<=0)return;
-const curEl=Math.max(0,Date.now()-workStartAt),
-nm=lastStopKranMilestone+1,rem=nm*stopKranSec*1000-curEl;
-if(rem>150){playSignal(rem/1000,true);scheduledMilestone=nm}}
+  if(!sched&&previewTimer&&state!=='work')stopBackgroundSound(.2);
+  sched?clearScheduledSignal():clearManualSignal();
+  if(signalVolume<=0)return;
+  wakeAudio();if(!audioCtx)return;
+  const bt=audioCtx.currentTime+Math.max(0,delaySec);
+  const sc=signalVolume*signalVolume,cr=[];
+  const trig=(fr,tp,off,amp,att,dur)=>{
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    const t=bt+off,a=Math.max(.05,att),re=t+dur;
+    o.type=tp;o.frequency.setValueAtTime(fr,t);
+    g.gain.setValueAtTime(.00001,t);
+    g.gain.linearRampToValueAtTime(Math.max(.0001,amp*sc),t+a);
+    g.gain.exponentialRampToValueAtTime(.0001,re);
+    g.gain.linearRampToValueAtTime(.000001,re+.04);
+    o.connect(g);g.connect(signalBusNode);
+    const en={osc:o,gain:g};cr.push(en);
+    o.onended=()=>{
+      if(sched)scheduledSignalNodes=scheduledSignalNodes.filter(x=>x!==en);
+      else manualSignalNodes=manualSignalNodes.filter(x=>x!==en);
+      try{o.disconnect()}catch(e){}try{g.disconnect()}catch(e){}
+      if(state==='idle'&&!manualSignalNodes.length&&
+        !scheduledSignalNodes.length&&!activeBg){
+        scheduleAudioSleep(1500);
+      }
+    };
+    o.start(t);o.stop(re+.06);
+  };
+  if(currentSignal==='gong'){
+    [220,277.18,329.63,440].forEach((f,i)=>trig(f,'sine',i*.14,.24,.08,2.8));
+  }else if(currentSignal==='bowl'){
+    [[174,.42,5],[175.4,.28,4.8],[478.5,.18,3.4],[922,.08,2]].forEach(
+      ([f,a,d])=>trig(f,'sine',0,a,.18,d));
+  }else if(currentSignal==='chime'){
+    [659.25,783.99,987.77,1318.5].forEach((f,i)=>
+      trig(f,'sine',i*.2,.28,.05,1.6));
+  }else if(currentSignal==='pulse'){
+    [0,.36,.72].forEach(o=>trig(440,'sine',o,.38,.05,.32));
+  }
+  if(sched){
+    scheduledSignalNodes=cr;
+    scheduledDeadlineMs=Date.now()+Math.max(0,delaySec)*1000;
+  }else{
+    manualSignalNodes=cr;
+  }
+}
+function scheduleNextStopKranSignal(){
+  clearScheduledSignal();
+  if(state!=='work'||stopKranSec<=0)return;
+  const curEl=Math.max(0,Date.now()-workStartAt);
+  const nm=lastStopKranMilestone+1;
+  const rem=nm*stopKranSec*1000-curEl;
+  if(rem>150){playSignal(rem/1000,true);scheduledMilestone=nm}
+}
 function reschedulePendingSignal(){
-if(state==='rest'){const rem=Math.max(0,restEndAt-Date.now());
-if(rem>150)playSignal(rem/1000,true)}
-else if(state==='work')scheduleNextStopKranSignal()}
+  if(state==='rest'){
+    const rem=Math.max(0,restEndAt-Date.now());
+    if(rem>150)playSignal(rem/1000,true);
+  }else if(state==='work'){
+    scheduleNextStopKranSignal();
+  }
+}
 function updateMediaSession(title,artist,ps){
-if(!('mediaSession'in navigator))return;
-navigator.mediaSession.metadata=new MediaMetadata({title,artist,album:'Flow Таймер'});
-navigator.mediaSession.playbackState=ps;
-navigator.mediaSession.setActionHandler('play',()=>{
-if(state==='paused')resumeWork();else if(state==='idle')startWork()});
-navigator.mediaSession.setActionHandler('pause',()=>{
-if(state==='work')pauseWork()});
-navigator.mediaSession.setActionHandler('stop',()=>{
-if(state==='work'||state==='paused')finishToRest();
-else if(state==='rest')endRest()})}
-function formatTime(ms){const s=Math.max(0,Math.floor(ms/1000));
-return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
-function setRatio(r,silent=false){ratio=r;
-RATIO_OPTIONS.forEach(v=>$('r'+v).classList.toggle('active',r===v));
-if(!silent)savePrefs()}
-function setStopKran(sec,silent=false){stopKranSec=sec;
-STOPKRAN_OPTIONS.forEach(v=>$('sk'+v).classList.toggle('warn-active',v===sec));
-if(!silent){savePrefs();if(sec>0)playSignal()}if(state==='work'){
-elapsedMs=Math.max(0,Date.now()-workStartAt);
-if(stopKranSec>0){const m=Math.floor(elapsedMs/(stopKranSec*1000));
-lastStopKranMilestone=m;setOvertimeUI(m,m*stopKranSec);
-scheduleNextStopKranSignal()}else{lastStopKranMilestone=0;
-setOvertimeUI(0,0);clearScheduledSignal()}saveSessionState()}}
+  if(!('mediaSession'in navigator))return;
+  navigator.mediaSession.metadata=new MediaMetadata({
+    title,artist,album:'Flow Таймер'
+  });
+  navigator.mediaSession.playbackState=ps;
+  navigator.mediaSession.setActionHandler('play',()=>{
+    if(state==='paused')resumeWork();else if(state==='idle')startWork();
+  });
+  navigator.mediaSession.setActionHandler('pause',()=>{
+    if(state==='work')pauseWork();
+  });
+  navigator.mediaSession.setActionHandler('stop',()=>{
+    if(state==='work'||state==='paused')finishToRest();
+    else if(state==='rest')endRest();
+  });
+}
+function formatTime(ms){
+  const s=Math.max(0,Math.floor(ms/1000));
+  return String(Math.floor(s/60)).padStart(2,'0')+':'+
+    String(s%60).padStart(2,'0');
+}
+function setRatio(r,silent=false){
+  ratio=r;
+  RATIO_OPTIONS.forEach(v=>byId('r'+v).classList.toggle('active',r===v));
+  if(!silent)savePrefs();
+}
+function setStopKran(sec,silent=false){
+  stopKranSec=sec;
+  STOPKRAN_OPTIONS.forEach(v=>
+    byId('sk'+v).classList.toggle('warn-active',v===sec));
+  if(!silent){savePrefs();if(sec>0)playSignal()}
+  if(state==='work'){
+    elapsedMs=Math.max(0,Date.now()-workStartAt);
+    if(stopKranSec>0){
+      const m=Math.floor(elapsedMs/(stopKranSec*1000));
+      lastStopKranMilestone=m;setOvertimeUI(m,m*stopKranSec);
+      scheduleNextStopKranSignal();
+    }else{
+      lastStopKranMilestone=0;setOvertimeUI(0,0);clearScheduledSignal();
+    }
+    saveSessionState();
+  }
+}
 function setOvertimeUI(m=0,p=0){
-elCard.classList.remove('overtime-1','overtime-2','overtime-3');
-elHint.classList.remove('visible','warn-1','warn-2','warn-3');
-if(m>0){const l=Math.min(3,m);elCard.classList.add('overtime-'+l);
-elHint.classList.add('visible','warn-'+l);
-if(p>0)elHint.textContent='Пора сделать выдох — прошло '+Math.floor(p/60)+' мин';
-elMode.textContent='Пора сделать выдох';elMode.className='mode warn-'+l}
-else if(state==='work'){elMode.textContent='В потоке (темп 85%)';
-elMode.className='mode work'}}
-function renderControls(){elDisplayWrap.classList.toggle('rest-glow',state==='rest');
-if(state==='idle'){setOvertimeUI(0);elMode.textContent='Готов к потоку';
-elMode.className='mode';elControls.innerHTML=
-'<button type="button" class="btn-primary" onclick="startWork()">Начать поток</button>'}
-else if(state==='work'){if(!lastStopKranMilestone){
-elMode.textContent='В потоке (темп 85%)';elMode.className='mode work'}
-elControls.innerHTML='<button type="button" class="btn-secondary" onclick="pauseWork()">Пауза</button>'+
-'<button type="button" class="btn-rest" onclick="finishToRest()">Выдох и отдых</button>'}
-else if(state==='paused'){elMode.textContent='Пауза';elMode.className='mode';
-elControls.innerHTML='<button type="button" class="btn-primary" onclick="resumeWork()">Продолжить</button>'+
-'<button type="button" class="btn-rest" onclick="finishToRest()">К отдыху</button>'}
-else if(state==='rest'){setOvertimeUI(0);elMode.textContent='Восстановление';
-elMode.className='mode rest';elControls.innerHTML=restConfirmArmed?
-'<button type="button" class="btn-warn" onclick="endRest()">Точно завершить?</button>':
-'<button type="button" class="btn-primary" onclick="endRest()">Завершить отдых</button>'}}
-function tick(){const now=Date.now(),vis=document.visibilityState==='visible';
-if(state==='work'){if(activeBg)scheduleWaveEnvelope(activeBg);
-elapsedMs=Math.max(0,now-workStartAt);const sec=Math.floor(elapsedMs/1000);
-if(sec!==lastRenderedSec){lastRenderedSec=sec;if(sec%5===0)saveSessionState();
-if(vis){const f=formatTime(elapsedMs);setDisplayText(f);
-updateMediaSession('Поток: '+f,lastStopKranMilestone>0?
-'Стоп-кран: пора выдохнуть':'Темп 85%','playing')}}
-if(stopKranSec>0){const m=Math.floor(elapsedMs/(stopKranSec*1000));
-if(m>lastStopKranMilestone){const ok=scheduledMilestone===m&&
-Math.abs(now-scheduledDeadlineMs)<1200;lastStopKranMilestone=m;
-triggerVibe([180,100,180]);if(!ok){clearScheduledSignal();playSignal()}
-scheduleNextStopKranSignal();setOvertimeUI(m,m*stopKranSec);
-saveSessionState()}}}else if(state==='rest'){
-targetRestMs=Math.max(0,restEndAt-now);
-const sec=Math.max(0,Math.ceil(targetRestMs/1000));
-if(sec!==lastRenderedSec){lastRenderedSec=sec;if(sec%5===0)saveSessionState();
-if(vis){const f=formatTime(targetRestMs);setDisplayText(f);
-updateMediaSession('Отдых: '+f,'Восстановление','playing')}}
-if(targetRestMs<=0){const ok=scheduledDeadlineMs>0&&
-Math.abs(now-scheduledDeadlineMs)<1200;triggerVibe([260,120,260,120,380]);
-if(!ok){clearScheduledSignal();playSignal()}stopAll(true)}}}
-function startWork(){if(state==='work')return;pendingResumeAudio=false;
-resetRestConfirm();setWakeLock(true);wakeAudio();clearScheduledSignal();
-clearManualSignal();elapsedMs=0;workStartAt=Date.now();lastRenderedSec=0;
-lastStopKranMilestone=0;state='work';startTicker();
-startBackgroundSound(currentNoise,.6);scheduleNextStopKranSignal();
-setDisplayText('00:00');renderControls();saveSessionState();
-updateMediaSession('Поток: 00:00','Темп 85%','playing')}
-function pauseWork(){pendingResumeAudio=false;
-if(state==='work')elapsedMs=Math.max(0,Date.now()-workStartAt);
-state='paused';stopTicker();clearScheduledSignal();clearManualSignal();
-setWakeLock(false);stopBackgroundSound(.45);renderControls();
-saveSessionState();updateMediaSession('Пауза: '+formatTime(elapsedMs),
-'Flow Таймер','paused')}
-function resumeWork(){pendingResumeAudio=false;setWakeLock(true);wakeAudio();
-workStartAt=Date.now()-elapsedMs;state='work';startTicker();
-startBackgroundSound(currentNoise,.6);scheduleNextStopKranSignal();
-renderControls();saveSessionState()}
-function finishToRest(){pendingResumeAudio=false;resetRestConfirm();
-resetLogClearConfirm();resetArmedRow();setWakeLock(true);wakeAudio();
-stopBackgroundSound(.45);
-if(state==='work')elapsedMs=Math.max(0,Date.now()-workStartAt);
-const ws=Math.max(0,Math.floor(elapsedMs/1000)),wt=formatTime(elapsedMs);
-targetRestMs=Math.max(10000,Math.round(elapsedMs/ratio));
-restEndAt=Date.now()+targetRestMs;
-const rs=Math.max(0,Math.floor(targetRestMs/1000)),rt=formatTime(targetRestMs);
-sessions.unshift({work:wt,rest:rt,workSec:ws,restSec:rs});
-if(sessions.length>50)sessions.length=50;renderLog();state='rest';
-lastRenderedSec=Math.ceil(targetRestMs/1000);
-playSignal(targetRestMs/1000,true);startTicker();setDisplayText(rt);
-renderControls();saveSessionState();
-updateMediaSession('Отдых: '+rt,'Восстановление','playing')}
-function endRest(){if(!restConfirmArmed){restConfirmArmed=true;
-renderControls();clearTimeout(restConfirmTimer);
-restConfirmTimer=setTimeout(()=>{restConfirmArmed=false;
-if(state==='rest')renderControls()},3000);return}resetRestConfirm();
-clearScheduledSignal();triggerVibe([140,80,140]);stopAll(true);playSignal()}
-function stopAll(keep=false){pendingResumeAudio=false;resetRestConfirm();
-stopTicker();clearManualSignal();if(!keep)clearScheduledSignal();
-state='idle';elapsedMs=0;targetRestMs=0;workStartAt=0;restEndAt=0;
-lastStopKranMilestone=0;setWakeLock(false);stopBackgroundSound(.45);
-setDisplayText('00:00');renderControls();saveSessionState();
-updateMediaSession('Готов к потоку','Flow Таймер','none');
-scheduleAudioSleep(keep?4500:1500)}
+  elCard.classList.remove('overtime-1','overtime-2','overtime-3');
+  elHint.classList.remove('visible','warn-1','warn-2','warn-3');
+  if(m>0){
+    const l=Math.min(3,m);elCard.classList.add('overtime-'+l);
+    elHint.classList.add('visible','warn-'+l);
+    if(p>0){
+      elHint.textContent='Пора сделать выдох — прошло '+
+        Math.floor(p/60)+' мин';
+    }
+    elMode.textContent='Пора сделать выдох';elMode.className='mode warn-'+l;
+  }else if(state==='work'){
+    elMode.textContent='В потоке (темп 85%)';elMode.className='mode work';
+  }
+}
+function renderControls(){
+  elDisplayWrap.classList.toggle('rest-glow',state==='rest');
+  if(state==='idle'){
+    setOvertimeUI(0);elMode.textContent='Готов к потоку';elMode.className='mode';
+    elControls.innerHTML=
+      '<button type="button" class="btn-primary" onclick="startWork()">Начать поток</button>';
+  }else if(state==='work'){
+    if(!lastStopKranMilestone){
+      elMode.textContent='В потоке (темп 85%)';elMode.className='mode work';
+    }
+    elControls.innerHTML=
+      '<button type="button" class="btn-secondary" onclick="pauseWork()">Пауза</button>'+
+      '<button type="button" class="btn-rest" onclick="finishToRest()">Выдох и отдых</button>';
+  }else if(state==='paused'){
+    elMode.textContent='Пауза';elMode.className='mode';
+    elControls.innerHTML=
+      '<button type="button" class="btn-primary" onclick="resumeWork()">Продолжить</button>'+
+      '<button type="button" class="btn-rest" onclick="finishToRest()">К отдыху</button>';
+  }else if(state==='rest'){
+    setOvertimeUI(0);elMode.textContent='Восстановление';elMode.className='mode rest';
+    elControls.innerHTML=restConfirmArmed?
+      '<button type="button" class="btn-warn" onclick="endRest()">Точно завершить?</button>':
+      '<button type="button" class="btn-primary" onclick="endRest()">Завершить отдых</button>';
+  }
+}
+function tick(){
+  const now=Date.now(),vis=document.visibilityState==='visible';
+  if(state==='work'){
+    if(activeBg)scheduleWaveEnvelope(activeBg);
+    elapsedMs=Math.max(0,now-workStartAt);
+    const sec=Math.floor(elapsedMs/1000);
+    if(sec!==lastRenderedSec){
+      lastRenderedSec=sec;
+      if(sec%5===0)saveSessionState();
+      if(vis){
+        const f=formatTime(elapsedMs);setDisplayText(f);
+        updateMediaSession('Поток: '+f,lastStopKranMilestone>0?
+          'Стоп-кран: пора выдохнуть':'Темп 85%','playing');
+      }
+    }
+    if(stopKranSec>0){
+      const m=Math.floor(elapsedMs/(stopKranSec*1000));
+      if(m>lastStopKranMilestone){
+        const ok=scheduledMilestone===m&&
+          Math.abs(now-scheduledDeadlineMs)<1200;
+        lastStopKranMilestone=m;triggerVibe([180,100,180]);
+        if(!ok){clearScheduledSignal();playSignal()}
+        scheduleNextStopKranSignal();setOvertimeUI(m,m*stopKranSec);
+        saveSessionState();
+      }
+    }
+  }else if(state==='rest'){
+    targetRestMs=Math.max(0,restEndAt-now);
+    const sec=Math.max(0,Math.ceil(targetRestMs/1000));
+    if(sec!==lastRenderedSec){
+      lastRenderedSec=sec;
+      if(sec%5===0)saveSessionState();
+      if(vis){
+        const f=formatTime(targetRestMs);setDisplayText(f);
+        updateMediaSession('Отдых: '+f,'Восстановление','playing');
+      }
+    }
+    if(targetRestMs<=0){
+      const ok=scheduledDeadlineMs>0&&
+        Math.abs(now-scheduledDeadlineMs)<1200;
+      triggerVibe([260,120,260,120,380]);
+      if(!ok){clearScheduledSignal();playSignal()}
+      stopAll(true);
+    }
+  }
+}
+function startWork(){
+  if(state==='work')return;
+  pendingResumeAudio=false;resetRestConfirm();setWakeLock(true);wakeAudio();
+  clearScheduledSignal();clearManualSignal();
+  elapsedMs=0;workStartAt=Date.now();lastRenderedSec=0;lastStopKranMilestone=0;
+  state='work';startTicker();startBackgroundSound(currentNoise,.6);
+  scheduleNextStopKranSignal();setDisplayText('00:00');renderControls();
+  saveSessionState();updateMediaSession('Поток: 00:00','Темп 85%','playing');
+}
+function pauseWork(){
+  pendingResumeAudio=false;
+  if(state==='work')elapsedMs=Math.max(0,Date.now()-workStartAt);
+  state='paused';stopTicker();clearScheduledSignal();clearManualSignal();
+  setWakeLock(false);stopBackgroundSound(.45);renderControls();
+  saveSessionState();
+  updateMediaSession('Пауза: '+formatTime(elapsedMs),'Flow Таймер','paused');
+}
+function resumeWork(){
+  pendingResumeAudio=false;setWakeLock(true);wakeAudio();
+  workStartAt=Date.now()-elapsedMs;state='work';startTicker();
+  startBackgroundSound(currentNoise,.6);scheduleNextStopKranSignal();
+  renderControls();saveSessionState();
+}
+function finishToRest(){
+  pendingResumeAudio=false;resetRestConfirm();resetLogClearConfirm();
+  resetArmedRow();setWakeLock(true);wakeAudio();stopBackgroundSound(.45);
+  if(state==='work')elapsedMs=Math.max(0,Date.now()-workStartAt);
+  const ws=Math.max(0,Math.floor(elapsedMs/1000)),wt=formatTime(elapsedMs);
+  targetRestMs=Math.max(10000,Math.round(elapsedMs/ratio));
+  restEndAt=Date.now()+targetRestMs;
+  const rs=Math.max(0,Math.floor(targetRestMs/1000)),rt=formatTime(targetRestMs);
+  sessions.unshift({work:wt,rest:rt,workSec:ws,restSec:rs});
+  if(sessions.length>50)sessions.length=50;
+  renderLog();state='rest';lastRenderedSec=Math.ceil(targetRestMs/1000);
+  playSignal(targetRestMs/1000,true);startTicker();setDisplayText(rt);
+  renderControls();saveSessionState();
+  updateMediaSession('Отдых: '+rt,'Восстановление','playing');
+}
+function endRest(){
+  if(!restConfirmArmed){
+    restConfirmArmed=true;renderControls();clearTimeout(restConfirmTimer);
+    restConfirmTimer=setTimeout(()=>{
+      restConfirmArmed=false;if(state==='rest')renderControls();
+    },3000);
+    return;
+  }
+  resetRestConfirm();clearScheduledSignal();
+  triggerVibe([140,80,140]);stopAll(true);playSignal();
+}
+function stopAll(keep=false){
+  pendingResumeAudio=false;resetRestConfirm();stopTicker();
+  clearManualSignal();if(!keep)clearScheduledSignal();
+  state='idle';elapsedMs=0;targetRestMs=0;workStartAt=0;restEndAt=0;
+  lastStopKranMilestone=0;setWakeLock(false);stopBackgroundSound(.45);
+  setDisplayText('00:00');renderControls();saveSessionState();
+  updateMediaSession('Готов к потоку','Flow Таймер','none');
+  scheduleAudioSleep(keep?4500:1500);
+}
 loadPrefs();
 </script>
 <script src="radio.js"></script>
