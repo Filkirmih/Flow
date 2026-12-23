@@ -823,6 +823,7 @@ function playSignal(delaySec=0,sched=false){
   if(!sched&&previewTimer&&state!=='work')stopBackgroundSound(.2);
   sched?clearScheduledSignal():clearManualSignal();
   if(signalVolume<=0)return;
+  if(delaySec<=0.05)window.FlowMedia?.duck?.(2200);
   wakeAudio();if(!audioCtx)return;
   const bt=audioCtx.currentTime+Math.max(0,delaySec);
   const sc=signalVolume*signalVolume,cr=[];
