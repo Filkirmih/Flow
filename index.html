@@ -982,7 +982,7 @@ function tick(){
       if(m>lastStopKranMilestone){
         const ok=scheduledMilestone===m&&
           Math.abs(now-scheduledDeadlineMs)<1200;
-        lastStopKranMilestone=m;triggerVibe([180,100,180]);
+        lastStopKranMilestone=m;triggerVibe([180,100,180]);window.FlowMedia?.duck?.(2200);
         if(!ok){clearScheduledSignal();playSignal()}
         scheduleNextStopKranSignal();setOvertimeUI(m,m*stopKranSec);
         saveSessionState();
@@ -1002,7 +1002,7 @@ function tick(){
     if(targetRestMs<=0){
       const ok=scheduledDeadlineMs>0&&
         Math.abs(now-scheduledDeadlineMs)<1200;
-      triggerVibe([260,120,260,120,380]);
+      triggerVibe([260,120,260,120,380]);window.FlowMedia?.duck?.(2200);
       if(!ok){clearScheduledSignal();playSignal()}
       stopAll(true);
     }
