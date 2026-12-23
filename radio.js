@@ -100,7 +100,7 @@ if(cDropOpen&&!e.target.closest('.r-cwrap')){cDropOpen=false;
 const m=paneRadio.querySelector('.r-cmenu');if(m)m.remove()}});
 document.addEventListener('keydown',e=>{
 const tag=document.activeElement?.tagName;
-if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||
+if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||tag==='BUTTON'||
 document.activeElement?.isContentEditable)return;
 const mc=window.FlowMedia.musicCtrl,
 isM=window.FlowMedia.activeSource==='music'&&mc?.hasTracks();
